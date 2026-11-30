@@ -23,6 +23,8 @@ services:
     environment:
       - DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:-local-compose-only-secret-key-change-me}
       - DJANGO_DB_PASSWORD=${DJANGO_DB_PASSWORD:-root-password}
+      # the seed test runs seed_stadium, which creates the test accounts with this password
+      - TEST_ACCOUNT_PASSWORD=${TEST_ACCOUNT_PASSWORD:?set TEST_ACCOUNT_PASSWORD in djangolight/.env}
     entrypoint: ["python", "manage.py", "test", "--noinput"]
     depends_on:
       database:

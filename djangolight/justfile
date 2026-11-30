@@ -3,6 +3,8 @@
 
 # on Windows, run recipes in PowerShell instead of sh (which is not installed by default)
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+# export the variables of the local .env (e.g. TEST_ACCOUNT_PASSWORD) to the recipes and to docker compose
+set dotenv-load
 
 compose := "docker compose -f ./containers/compose.yaml"
 compose_test := "docker compose -f ./containers/compose.test.yaml"

@@ -8,7 +8,7 @@ Diese Datei ist der Startpunkt für den Agenten, der die Implementierung überni
 2. [`GLOSSARY.md`](GLOSSARY.md): Fachbegriffe. Klassen, Felder, Templates und Meldungen verwenden genau diese Begriffe (Purchase statt Order, Seat Hold statt Basket usw.).
 3. [`adr/`](adr/) 0001–0008: das *Warum* hinter den Regeln.
 4. [`projektspezifikation_uml_abgleich.md`](projektspezifikation_uml_abgleich.md) und [`../class-diagram.md`](../class-diagram.md): Anforderungen und UML. **Bei einem Widerspruch gelten die ADRs.**
-5. `../djangolight/README.md` und `../djangolight/PROJECT_OVERVIEW.md`: wie das Starterprojekt gebaut ist (Schichten, DI, Tests).
+5. `../djangolight/README.md`: wie das Projekt gebaut und gestartet wird (Schichten, DI, Tests, Container).
 6. Skills unter `../.opencode/skills/`, vor allem `django-expert`, `implement` und `code-reviewer`.
 
 ## 2. Ausgangslage

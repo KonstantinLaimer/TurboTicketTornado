@@ -44,6 +44,21 @@ just test            # SQLite: the row-lock tests are skipped, the rest runs
 just test-mariadb    # MariaDB in containers (needs docker): the concurrency proof of ADR 0003
 ```
 
+## Containers
+
+```
+just compose         # MariaDB, gunicorn and nginx on http://localhost:8000
+```
+
+On every start the app container runs `migrate`, `seed_stadium` (including the test accounts) and creates the
+admin user. No dump is needed, the data is always built from the migrations. `TEST_ACCOUNT_PASSWORD` must be set in
+`.env`, `just` passes it to compose.
+
+Local logins on `http://localhost:8000`:
+- Admin (`/admin/`, `/accounts/login/`): `admin` / value of `DJANGO_SUPERUSER_PASSWORD` in `.env` (`admin`)
+- Test accounts (`alice`, `bob`, `fan`, `clerk`): password = `TEST_ACCOUNT_PASSWORD` from `.env`
+- Box Office: `clerk` at `/box-office/`
+
 ## Layout
 
 - `core/` the seams: protocols (`interfaces.py`) and records, enumerations, errors (`domain.py`)
