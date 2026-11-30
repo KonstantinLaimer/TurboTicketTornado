@@ -14,7 +14,7 @@ Verbindliche Regeln für alle, die (mit oder ohne KI) Code in diesem Repository 
 ## Projekt-Constraints
 
 - Kein Greenfield-Projekt: Wir bauen auf dem Starterprojekt in `djangolight/` auf und behalten dessen Stack und Struktur bei (Protocols in `core/interfaces.py`, Datensätze in `core/domain.py`, Services als Adapter, Manager als Repositories, DI-Container in `swd_django_demo/containers.py`).
-- Kein Backoffice-UI: Stammdaten, Account-Status und Match-Status kommen über Migrationen, Fixtures oder Management-Commands ins System.
+- Kein Backoffice-UI: Stammdaten und Account-Status kommen über Migrationen, Fixtures oder Management-Commands ins System. Ausnahme: Match-Status wird im Django-Admin (`/admin/`, Aktionen „ACTIVE“, „CONDUCTED“, „CANCELLED“) gesetzt, und zwar nur über denselben Service und dieselben Übergangsregeln wie `set_match_status`. Die Statusfelder sind im Admin nur lesbar.
 - Drehkreuz und Kasse werden nur als einfache HTML-Seiten simuliert, die dieselben Server-Flows aufrufen wie alle anderen Clients.
 - Keine echte Zahlungsanbindung, keine Rückerstattung, kein grafischer Stadionplan, keine Bestplatz-Suche, keine Teil-Saison-Dauerkarten.
 
@@ -52,6 +52,7 @@ Verbindliche Regeln für alle, die (mit oder ohne KI) Code in diesem Repository 
 ## Stammdaten und Betrieb
 
 - `seed_stadium`: Stadium, Sektoren A–H mit 32.000 Seats, Teams, Competitions, Matches, PriceListEntries, Testaccounts für jeden Customer Type sowie ein Box Office Clerk. Mehrfach ausführbar, ohne Duplikate anzulegen.
+- Match-Status im Django-Admin (`/admin/venue/match/`): gleiche Regeln wie das Command, nur über Aktionen.
 - `set_match_status <match> <status>`: erlaubt nur PLANNED→ACTIVE, ACTIVE→CONDUCTED und PLANNED→CANCELLED, und höchstens ein Match darf ACTIVE sein. Bei CONDUCTED werden `tickets_sold` (nur SOLD), `tickets_used` und `occupancy_percent` als Momentaufnahme ins Match geschrieben und zur Competition addiert. Vorher werden die Werte live berechnet.
 - Ein Command zum Setzen von Account Status bzw. `is_staff` eines Customer.
 

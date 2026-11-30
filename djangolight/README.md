@@ -27,6 +27,7 @@ Test accounts created by the seed (password = `TEST_ACCOUNT_PASSWORD`): `alice` 
 | `/app/`, `/kiosk/` | the same flow for the app and kiosk channels |
 | `/box-office/` | Box Office Clerk login, cash or card, anonymous or named buyers |
 | `/access/` | turnstile simulator, calls `POST /api/access/check` |
+| `/admin/venue/match/` | set the match status (ACTIVE, CONDUCTED, CANCELLED) with actions; staff login |
 | `/accounts/login/`, `/accounts/signup/` | login and registration (registration creates a regular customer) |
 
 ## Management commands
