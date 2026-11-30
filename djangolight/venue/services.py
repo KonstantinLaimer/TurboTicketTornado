@@ -1,0 +1,147 @@
+from datetime import date, datetime
+from typing import Optional
+
+from django.db import transaction
+from django.db.models import F, Q, Sum
+from django.utils import timezone
+
+from core.domain import (CompetitionInfo, CompetitionType, MatchInfo, MatchStatistics, MatchStatus, PriceQuote,
+                         MatchStatusError, SectorInfo, SeatInfo)
+from core.interfaces import MatchStatisticsSource
+from venue.models import Competition, Match, PriceListEntry, Seat, Sector
+
+# AGENTS.md, set_match_status: the only allowed transitions
+ALLOWED_TRANSITIONS = {
+    MatchStatus.PLANNED: {MatchStatus.ACTIVE, MatchStatus.CANCELLED},
+    MatchStatus.ACTIVE: {MatchStatus.CONDUCTED},
+}
+
+
+# adapter for the Venue interface, backed by the venue app's models
+class VenueService:
+    def __init__(self, statistics: Optional[MatchStatisticsSource] = None):
+        # the counts of tickets sold and used come from ticketing and access; venue must not import them
+        self.statistics = statistics
+
+    # ------------------------------------------------------------ reads
+
+    @staticmethod
+    def _match_info(match: Match) -> MatchInfo:
+        return MatchInfo(id=match.id, competition_id=match.competition_id,
+                         competition_type=match.competition.type, home_team=match.home_team.name,
+                         away_team=match.away_team.name, kickoff=match.kickoff, status=match.status)
+
+    def get_match(self, match_id: int) -> Optional[MatchInfo]:
+        match = Match.objects.select_related("competition", "home_team", "away_team").filter(pk=match_id).first()
+        return self._match_info(match) if match else None
+
+    def active_matches(self) -> list[MatchInfo]:
+        return [self._match_info(m) for m in
+                Match.objects.select_related("competition", "home_team", "away_team")
+                .filter(status=MatchStatus.ACTIVE)]
+
+    def planned_matches(self) -> list[MatchInfo]:
+        return [self._match_info(m) for m in
+                Match.objects.select_related("competition", "home_team", "away_team")
+                .filter(status=MatchStatus.PLANNED, kickoff__gte=timezone.now())]
+
+    def competitions(self) -> list[CompetitionInfo]:
+        return [CompetitionInfo(id=c.id, name=c.name, type=c.type, season=c.season)
+                for c in Competition.objects.all()]
+
+    def get_competition(self, competition_id: int) -> Optional[CompetitionInfo]:
+        competition = Competition.objects.filter(pk=competition_id).first()
+        if competition is None:
+            return None
+        return CompetitionInfo(id=competition.id, name=competition.name, type=competition.type,
+                               season=competition.season)
+
+    def first_kickoff(self, competition_id: int) -> Optional[datetime]:
+        return (Match.objects.filter(competition_id=competition_id)
+                .exclude(status=MatchStatus.CANCELLED).order_by("kickoff")
+                .values_list("kickoff", flat=True).first())
+
+    def competition_has_active_match(self, competition_id: int) -> bool:
+        return Match.objects.filter(competition_id=competition_id, status=MatchStatus.ACTIVE).exists()
+
+    def price_for(self, sector_id: int, competition_type: CompetitionType, on: date) -> Optional[PriceQuote]:
+        entry = (PriceListEntry.objects
+                 .filter(sector_id=sector_id, competition_type=competition_type, valid_from__lte=on)
+                 .filter(Q(valid_until__isnull=True) | Q(valid_until__gte=on))
+                 .order_by("-valid_from").first())
+        if entry is None:
+            return None
+        return PriceQuote(single_match_price=entry.single_match_price, season_ticket_price=entry.season_ticket_price)
+
+    def sectors(self) -> list[SectorInfo]:
+        return [SectorInfo(id=s.id, name=s.name, capacity=s.capacity, is_fan_sector=s.is_fan_sector)
+                for s in Sector.objects.order_by("name")]
+
+    def rows(self, sector_id: int) -> list[int]:
+        return list(Seat.objects.filter(sector_id=sector_id).order_by("row")
+                    .values_list("row", flat=True).distinct())
+
+    def seats_in_row(self, sector_id: int, row: int) -> list[SeatInfo]:
+        return [self._seat_info(s) for s in
+                Seat.objects.select_related("sector").filter(sector_id=sector_id, row=row).order_by("number")]
+
+    @staticmethod
+    def _seat_info(seat: Seat) -> SeatInfo:
+        return SeatInfo(id=seat.id, sector_id=seat.sector_id, sector_name=seat.sector.name,
+                        is_fan_sector=seat.sector.is_fan_sector, row=seat.row, number=seat.number)
+
+    def lock_seats(self, seat_ids: list[int]) -> list[SeatInfo]:
+        # ADR 0003: row locks in ascending primary-key order, so that concurrent requests cannot deadlock
+        seats = (Seat.objects.select_for_update().select_related("sector")
+                 .filter(pk__in=seat_ids).order_by("pk"))
+        return [self._seat_info(s) for s in seats]
+
+    def capacity(self, match_id: int) -> int:
+        match = Match.objects.get(pk=match_id)
+        return Sector.objects.filter(stadium=match.stadium).aggregate(total=Sum("capacity"))["total"] or 0
+
+    def match_statistics(self, match_id: int) -> MatchStatistics:
+        """Snapshot values for a CONDUCTED match, live values for every other status."""
+        match = Match.objects.get(pk=match_id)
+        if match.status == MatchStatus.CONDUCTED and match.tickets_sold is not None:
+            return MatchStatistics(tickets_sold=match.tickets_sold, tickets_used=match.tickets_used,
+                                   occupancy_percent=match.occupancy_percent)
+        return self._compute(match)
+
+    def _compute(self, match: Match) -> MatchStatistics:
+        if self.statistics is None:
+            raise RuntimeError("VenueService needs a MatchStatisticsSource to compute live statistics")
+        sold, used = self.statistics.counts(match.id)
+        capacity = self.capacity(match.id)
+        occupancy = round(used * 100 / capacity, 2) if capacity else 0.0
+        return MatchStatistics(tickets_sold=sold, tickets_used=used, occupancy_percent=occupancy)
+
+    # ------------------------------------------------------------ writes
+
+    def set_match_status(self, match_id: int, status: MatchStatus) -> None:
+        with transaction.atomic():
+            match = Match.objects.select_for_update().get(pk=match_id)
+            if status not in ALLOWED_TRANSITIONS.get(match.status, set()):
+                raise MatchStatusError(f"transition {match.status} -> {status} is not allowed")
+            if status == MatchStatus.ACTIVE and Match.objects.filter(status=MatchStatus.ACTIVE).exclude(
+                    pk=match.pk).exists():
+                raise MatchStatusError("another match is already ACTIVE, only one may be")
+            if status == MatchStatus.CONDUCTED:
+                stats = self._compute(match)
+                match.status = status
+                match.save(update_fields=["status"])
+                self.record_statistics(match.id, stats)
+                return
+            match.status = status
+            match.save(update_fields=["status"])
+
+    def record_statistics(self, match_id: int, stats: MatchStatistics) -> None:
+        with transaction.atomic():
+            match = Match.objects.select_for_update().get(pk=match_id)
+            match.tickets_sold = stats.tickets_sold
+            match.tickets_used = stats.tickets_used
+            match.occupancy_percent = stats.occupancy_percent
+            match.save(update_fields=["tickets_sold", "tickets_used", "occupancy_percent"])
+            Competition.objects.filter(pk=match.competition_id).update(
+                tickets_sold=F("tickets_sold") + stats.tickets_sold,
+                tickets_used=F("tickets_used") + stats.tickets_used)

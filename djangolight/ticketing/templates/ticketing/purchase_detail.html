@@ -1,0 +1,31 @@
+{% extends "core/base.html" %}
+{% block title %}Tickets · Turbo Ticketing Tornado{% endblock %}
+{% block content %}
+<h1 class="h3 mb-1">Purchase {{ purchase.pk }}</h1>
+<p class="text-body-secondary">{{ purchase.purchased_at|date:"d.m.Y H:i" }} · {{ purchase.channel|title }} · {{ purchase.payment_method|title }} · total € {{ purchase.total }}</p>
+<div class="row g-3">
+  {% for entry in entries %}
+    {% with t=entry.ticket %}
+    <div class="col-md-6">
+      <div class="card h-100">
+        <div class="card-body d-flex gap-3">
+          <div class="flex-shrink-0" style="width: 9rem">{{ entry.qr }}</div>
+          <div>
+            <h2 class="h6">{% if t.match %}{{ t.match }}{% else %}{{ t.competition }} (season ticket){% endif %}</h2>
+            <p class="mb-1">Seat {{ t.seat.sector.name }}-{{ t.seat.row }}-{{ t.seat.number }}</p>
+            <p class="mb-1 small text-body-secondary">{{ t.customer_type|title }} · € {{ t.price }}</p>
+            <p class="mb-2"><code>{{ t.ticket_number }}</code></p>
+            {% if user.is_staff and t.status == "SOLD" %}
+              <form method="post" action="{% url channel_ns|add:':cancel' t.id %}" class="d-inline">
+                {% csrf_token %}
+                <button class="btn btn-sm btn-outline-danger" type="submit">Cancel ticket</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endwith %}
+  {% endfor %}
+</div>
+{% endblock %}

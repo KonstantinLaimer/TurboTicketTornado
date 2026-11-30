@@ -1,0 +1,46 @@
+{% extends "core/base.html" %}
+{% block title %}Turnstile simulator · Turbo Ticketing Tornado{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Turnstile simulator</h1>
+<p class="text-body-secondary">Enter or scan a ticket number. The page calls <code>POST /api/access/check</code>, like a real turnstile. No answer, an error or a timeout is shown as DENIED.</p>
+<div class="card card-body mb-3">
+  <form id="scan-form" class="row g-2">
+    <div class="col-md-8">
+      <input id="ticket-number" class="form-control form-control-lg" name="ticket_number" placeholder="TTT-XXXX-XXXX-XXXX" autocomplete="off" autofocus>
+    </div>
+    <div class="col-md-4">
+      <button class="btn btn-primary btn-lg w-100" type="submit">Scan</button>
+    </div>
+  </form>
+</div>
+<div id="result" class="alert alert-secondary fs-4 text-center" role="status">waiting for a scan</div>
+<script>
+  (function () {
+    var form = document.getElementById("scan-form");
+    var input = document.getElementById("ticket-number");
+    var result = document.getElementById("result");
+    var csrf = document.querySelector("[name=csrfmiddlewaretoken]");
+
+    function show(kind, text) {
+      result.className = "alert fs-4 text-center " + (kind === "GRANTED" ? "alert-success" : "alert-danger");
+      result.textContent = kind + " – " + text;
+    }
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var controller = new AbortController();
+      var timeout = setTimeout(function () { controller.abort(); }, 3000);
+      fetch("{% url 'access:entry_check' %}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticket_number: input.value }),
+        signal: controller.signal
+      })
+        .then(function (response) { return response.json(); })
+        .then(function (body) { show(body.result === "GRANTED" ? "GRANTED" : "DENIED", body.reason || ""); })
+        .catch(function () { show("DENIED", "no answer from the server"); })
+        .finally(function () { clearTimeout(timeout); input.value = ""; input.focus(); });
+    });
+  })();
+</script>
+{% endblock %}

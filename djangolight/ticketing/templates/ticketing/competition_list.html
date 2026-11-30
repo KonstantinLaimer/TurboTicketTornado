@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}
+{% block title %}Season tickets · Turbo Ticketing Tornado{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Season tickets</h1>
+<p class="text-body-secondary">A season ticket is valid for all home matches of one competition on one seat. It needs a customer account.</p>
+<div class="list-group">
+  {% for competition in competitions %}
+    <a class="list-group-item list-group-item-action" href="{% url channel_ns|add:':select_season' competition.id %}">
+      <strong>{{ competition.name }} {{ competition.season }}</strong>
+      <small class="text-body-secondary">{{ competition.type|title }}</small>
+    </a>
+  {% empty %}
+    <p class="text-body-secondary">No competition is available.</p>
+  {% endfor %}
+</div>
+{% endblock %}

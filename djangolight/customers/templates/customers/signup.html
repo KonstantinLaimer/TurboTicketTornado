@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block title %}Register · Turbo Ticketing Tornado{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-5">
+    <h1 class="h3 mb-3">Register</h1>
+    <form method="post" class="card card-body">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button type="submit" class="btn btn-primary">Create account</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

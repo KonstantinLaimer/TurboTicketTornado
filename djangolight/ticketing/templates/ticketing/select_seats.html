@@ -1,0 +1,72 @@
+{% extends "core/base.html" %}
+{% block title %}Select seats · Turbo Ticketing Tornado{% endblock %}
+{% block content %}
+<a href="{% url back %}" class="small">&larr; back</a>
+<h1 class="h3 mb-1">{{ target_name }}</h1>
+<p class="text-body-secondary">Select 1 to 4 seats. The seats are held for 10 minutes until you check out.</p>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+  <div class="col-auto">
+    <label class="form-label small" for="sector">Sector</label>
+    <select class="form-select" id="sector" name="sector" onchange="this.form.submit()">
+      {% for sector in sectors %}
+        <option value="{{ sector.id }}" {% if sector.id == sector_id %}selected{% endif %}>
+          {{ sector.name }}{% if sector.is_fan_sector %} (fan sector){% endif %}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-auto">
+    <label class="form-label small" for="row">Row</label>
+    <select class="form-select" id="row" name="row" onchange="this.form.submit()">
+      {% for r in rows %}<option value="{{ r }}" {% if r == row %}selected{% endif %}>{{ r }}</option>{% endfor %}
+    </select>
+  </div>
+  <noscript><div class="col-auto"><button class="btn btn-outline-secondary">Show</button></div></noscript>
+</form>
+
+<form method="post" class="card card-body">
+  {% csrf_token %}
+  {% if channel == "BOX_OFFICE" %}
+    <div class="mb-3">
+      <label class="form-label" for="buyer">Customer (optional, leave empty for an anonymous buyer)</label>
+      <input class="form-control" id="buyer" name="buyer" type="text" maxlength="150" placeholder="username">
+    </div>
+  {% endif %}
+  <div class="table-responsive">
+    <table class="table align-middle">
+      <thead><tr><th>Seat</th><th>Select</th><th>Price category</th></tr></thead>
+      <tbody>
+        {% for seat in seats %}
+          <tr>
+            <td>{{ seat.sector_name }}-{{ seat.row }}-{{ seat.number }}</td>
+            <td>
+              {% if seat.id in taken %}
+                <span class="badge text-bg-secondary">taken</span>
+              {% else %}
+                <input class="form-check-input" type="checkbox" name="seat" value="{{ seat.id }}" id="seat{{ seat.id }}">
+              {% endif %}
+            </td>
+            <td>
+              {% if seat.is_fan_sector %}
+                <span class="small">Fan club member (fan sector)</span>
+              {% else %}
+                <select class="form-select form-select-sm" name="category_{{ seat.id }}" style="max-width: 14rem">
+                  {% for value, label in categories %}
+                    {% if value != "FAN_CLUB_MEMBER" %}<option value="{{ value }}">{{ label }}</option>{% endif %}
+                  {% endfor %}
+                </select>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="3" class="text-body-secondary">No seats in this row.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div>
+    <button type="submit" class="btn btn-primary">Hold selected seats</button>
+  </div>
+</form>
+{% endblock %}

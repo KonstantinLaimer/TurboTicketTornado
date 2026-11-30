@@ -19,9 +19,9 @@ adminuser:
 migrate:
     uv run python manage.py migrate
 
-# 🌱 load the initial product catalog (idempotent)
+# 🌱 load the stadium master data: sectors, seats, teams, matches, prices, test accounts (idempotent)
 seed:
-    uv run python manage.py seed_catalog
+    uv run python manage.py seed_stadium
 
 # 🧪 execute the unit tests
 test:

@@ -17,6 +17,21 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+# Local settings from a .env file next to manage.py (not committed, see .env.example). Real environment
+# variables win over the file. Plain KEY=VALUE lines only, so no extra dependency is needed.
+def _load_env_file(path: Path) -> None:
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip())
+
+
+_load_env_file(BASE_DIR / ".env")
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.1/howto/deployment/checklist/
 
@@ -41,8 +56,9 @@ INSTALLED_APPS = [
     "rest_framework",
     "core.apps.CoreConfig",
     "customers.apps.CustomersConfig",
-    "products.apps.ProductsConfig",
-    "orders.apps.OrdersConfig",
+    "venue.apps.VenueConfig",
+    "ticketing.apps.TicketingConfig",
+    "access.apps.AccessConfig",
     # must stay last: its ready() builds the dependency-injection container
     "swd_django_demo.apps.ProjectConfig",
 ]
@@ -74,7 +90,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "django.template.context_processors.static",
-                "orders.context_processors.basket",
+                "ticketing.context_processors.sales_channel",
             ],
             "libraries": {},
         },
@@ -127,7 +143,11 @@ LOGGING = {
             "level": "INFO",
         },
         # Configure custom logger for the app
-        "orders": {
+        "ticketing": {
+            "handlers": ["console-verbose"],
+            "level": "DEBUG",
+        },
+        "access": {
             "handlers": ["console-verbose"],
             "level": "DEBUG",
         },
@@ -189,7 +209,9 @@ STATIC_ROOT = os.path.join(BASE_DIR, "static_dir")
 MEDIA_ROOT = os.path.join(BASE_DIR, "media_dir")
 
 # we are going to reuse the existing admin login page also for users
-LOGIN_URL = "/admin/login/"
+LOGIN_URL = "/accounts/login/"
+LOGIN_REDIRECT_URL = "/shop/"
+LOGOUT_REDIRECT_URL = "/"
 
 
 # Default primary key field type

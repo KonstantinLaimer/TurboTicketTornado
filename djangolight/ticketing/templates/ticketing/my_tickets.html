@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}
+{% block title %}My tickets · Turbo Ticketing Tornado{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">My tickets</h1>
+{% if tickets %}
+  <table class="table">
+    <thead><tr><th>Event</th><th>Seat</th><th>Number</th><th>Price</th><th></th></tr></thead>
+    <tbody>
+      {% for t in tickets %}
+        <tr>
+          <td>{% if t.match %}{{ t.match }}{% else %}{{ t.competition }} (season){% endif %}</td>
+          <td>{{ t.seat.sector.name }}-{{ t.seat.row }}-{{ t.seat.number }}</td>
+          <td><code>{{ t.ticket_number }}</code></td>
+          <td>€ {{ t.price }}</td>
+          <td><a href="{% url channel_ns|add:':purchase' t.purchase_id %}">show</a></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="text-body-secondary">You have no tickets yet.</p>
+{% endif %}
+{% endblock %}
