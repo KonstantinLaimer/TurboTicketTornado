@@ -40,6 +40,7 @@
               <li class="nav-item"><a class="nav-link{% if url_name == 'my_tickets' %} active{% endif %}" {% if url_name == 'my_tickets' %}aria-current="page"{% endif %} href="{% url channel_ns|add:':my_tickets' %}"><i class="bi bi-ticket-perforated"></i> My tickets</a></li>
             {% endif %}
             {% if user.is_staff and channel_ns == 'box_office' %}
+              <li class="nav-item"><a class="nav-link" href="{% url 'box_office:match_manage' %}"><i class="bi bi-calendar-event"></i> Matches</a></li>
               <li class="nav-item"><a class="nav-link" href="{% url 'box_office:find_ticket' %}"><i class="bi bi-search"></i> Find ticket</a></li>
               <li class="nav-item"><a class="nav-link" href="{% url 'box_office:statistics' %}"><i class="bi bi-bar-chart"></i> Statistics</a></li>
             {% endif %}

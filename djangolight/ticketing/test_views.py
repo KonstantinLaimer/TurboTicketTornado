@@ -1,10 +1,15 @@
 from unittest import mock
 
+from datetime import timedelta
+
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from core.domain import PaymentMethod, TicketStatus
 from customers.models import Customer
+from core.domain import CompetitionType, MatchStatus
+from venue.models import Competition, Match, Stadium, Team
 from swd_django_demo.fixtures import NOW, build_stadium, seat_ids
 from ticketing.models import Purchase, Ticket
 
@@ -159,3 +164,50 @@ class WebSalesFlowTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json()["result"], "DENIED")
+
+
+class MatchManagementViewTests(TestCase):
+    """The box office pages for matches are for staff only."""
+
+    def setUp(self):
+        from customers.models import Customer
+        Customer.objects.create_user(username="kasse", password="pw-kasse-123", is_staff=True)
+        Customer.objects.create_user(username="kunde", password="pw-kunde-123")
+        self.stadium = Stadium.objects.create(name="Arena", street="s", postal_code="5020", city="Salzburg")
+        self.home, self.away = Team.objects.create(name="Home"), Team.objects.create(name="Away")
+        self.league = Competition.objects.create(name="League", season="2027/28", type=CompetitionType.LEAGUE)
+
+    def test_a_customer_is_refused(self):
+        self.client.login(username="kunde", password="pw-kunde-123")
+        self.assertEqual(self.client.get("/box-office/matches/").status_code, 403)
+        self.assertEqual(self.client.get("/box-office/matches/new/").status_code, 403)
+
+    def test_staff_creates_a_match_through_the_form(self):
+        self.client.login(username="kasse", password="pw-kasse-123")
+        kickoff = (timezone.now() + timedelta(days=20)).strftime("%Y-%m-%dT%H:%M")
+        response = self.client.post("/box-office/matches/new/", {
+            "competition": self.league.pk, "home_team": self.home.pk, "away_team": self.away.pk,
+            "stadium": self.stadium.pk, "kickoff": kickoff,
+        })
+        self.assertRedirects(response, "/box-office/matches/", fetch_redirect_response=False)
+        self.assertEqual(Match.objects.count(), 1)
+        self.assertEqual(Match.objects.get().status, MatchStatus.PLANNED)
+
+    def test_a_rule_violation_is_shown_and_nothing_is_saved(self):
+        self.client.login(username="kasse", password="pw-kasse-123")
+        response = self.client.post("/box-office/matches/new/", {
+            "competition": self.league.pk, "home_team": self.home.pk, "away_team": self.home.pk,
+            "stadium": self.stadium.pk, "kickoff": (timezone.now() + timedelta(days=20)).strftime("%Y-%m-%dT%H:%M"),
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Match.objects.count(), 0)
+        self.assertContains(response, "different")
+
+    def test_the_list_and_the_edit_page_render(self):
+        self.client.login(username="kasse", password="pw-kasse-123")
+        match = Match.objects.create(competition=self.league, home_team=self.home, away_team=self.away,
+                                     stadium=self.stadium, kickoff=timezone.now() + timedelta(days=20))
+        self.assertEqual(self.client.get("/box-office/matches/").status_code, 200)
+        response = self.client.get(f"/box-office/matches/{match.pk}/edit/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Edit match")

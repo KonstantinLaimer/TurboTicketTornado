@@ -16,4 +16,7 @@ urlpatterns = [
     path("my-tickets/", views.my_tickets, name="my_tickets"),
     path("find/", views.find_ticket, name="find_ticket"),
     path("statistics/", views.statistics, name="statistics"),
+    path("matches/", views.match_manage, name="match_manage"),
+    path("matches/new/", views.match_edit, name="match_new"),
+    path("matches/<int:match_id>/edit/", views.match_edit, name="match_edit"),
 ]

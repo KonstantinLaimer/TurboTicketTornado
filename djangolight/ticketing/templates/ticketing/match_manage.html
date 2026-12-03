@@ -1,0 +1,33 @@
+{% extends "core/base.html" %}
+{% block title %}Matches · Turbo Ticketing Tornado{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Matches</h1>
+  <a class="btn btn-primary" href="{% url channel_ns|add:':match_new' %}"><i class="bi bi-plus-lg"></i> New match</a>
+</div>
+<p class="text-body-secondary small">A match can only be edited while it is PLANNED and no tickets are sold or held for it.
+Statuses ACTIVE and CONDUCTED are set in the admin site.</p>
+<div class="table-responsive">
+<table class="table align-middle">
+  <thead><tr><th>Kickoff</th><th>Competition</th><th>Match</th><th>Status</th><th>Tickets</th><th></th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+      <tr>
+        <td>{{ r.match.kickoff|date:"d.m.Y H:i" }}</td>
+        <td>{{ r.match.competition }}</td>
+        <td>{{ r.match.home_team }} – {{ r.match.away_team }}</td>
+        <td>{{ r.match.status }}</td>
+        <td>{% if r.has_tickets %}sold / held{% else %}–{% endif %}</td>
+        <td class="text-end">
+          {% if r.match.status == "PLANNED" %}
+            <a class="btn btn-sm btn-outline-primary" href="{% url channel_ns|add:':match_edit' r.match.id %}">Edit</a>
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6" class="text-body-secondary">No matches yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

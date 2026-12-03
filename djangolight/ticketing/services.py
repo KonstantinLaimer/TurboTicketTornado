@@ -324,6 +324,10 @@ class TicketingService:
         return TicketInfo(id=ticket.id, ticket_number=ticket.ticket_number, kind=ticket.kind, status=ticket.status,
                           match_id=ticket.match_id, competition_id=ticket.competition_id)
 
+    def match_has_tickets(self, match_id: int) -> bool:
+        """True if a sold or held ticket exists; then the match master data is fixed (see VenueService.save_match)."""
+        return Ticket.objects.active().filter(match_id=match_id).exists()
+
     def holds_of(self, customer_id: int) -> list[Ticket]:
         """The customer's own seat holds that have not expired yet (active() defines what 'active' means)."""
         return list(Ticket.objects.active().filter(customer_id=customer_id, status=TicketStatus.RESERVED)

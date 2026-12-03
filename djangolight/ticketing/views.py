@@ -336,3 +336,53 @@ def statistics(request: HttpRequest, channel: str) -> HttpResponse:
         "start": start, "end": end, "type": competition_type, "types": CompetitionType.choices,
         "result": result, "channel": channel,
     })
+
+
+# ------------------------------------------------------------------ match master data (box office, staff only)
+
+@sales_view
+def match_manage(request: HttpRequest, channel: str) -> HttpResponse:
+    _staff_only(request)
+    container = _container()
+    ticketing = container.ticketing_service()
+    rows = [{"match": m, "has_tickets": ticketing.match_has_tickets(m.id)}
+            for m in container.venue_service().all_matches()]
+    return render(request, "ticketing/match_manage.html", {"rows": rows, "channel": channel})
+
+
+@sales_view
+def match_edit(request: HttpRequest, channel: str, match_id: Optional[int] = None) -> HttpResponse:
+    """Creates a match (match_id None) or edits a PLANNED one. The rules live in VenueService.save_match."""
+    _staff_only(request)
+    from venue.forms import MatchForm
+    from venue.models import Match
+    from venue.services import MatchEditError
+
+    container = _container()
+    ticketing = container.ticketing_service()
+    venue = container.venue_service()
+    match = None
+    has_tickets = False
+    if match_id is not None:
+        match = Match.objects.select_related("competition").filter(pk=match_id).first()
+        if match is None:
+            raise Http404("match not found")
+        has_tickets = ticketing.match_has_tickets(match_id)
+
+    if request.method == "POST":
+        form = MatchForm(request.POST)
+        if form.is_valid():
+            data = form.cleaned_data
+            try:
+                venue.save_match(match_id, data["competition"].pk, data["home_team"].pk, data["away_team"].pk,
+                                 data["stadium"].pk, data["kickoff"], has_tickets=has_tickets)
+                messages.success(request, "Match saved.")
+                return redirect(f"{_ns(request)}:match_manage")
+            except MatchEditError as e:
+                messages.error(request, str(e))
+    else:
+        form = MatchForm.from_match(match) if match else MatchForm()
+    return render(request, "ticketing/match_form.html", {
+        "form": form, "match": match, "has_tickets": has_tickets, "channel": channel,
+    })
+

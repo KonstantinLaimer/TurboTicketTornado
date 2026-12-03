@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}
+{% block title %}{% if match %}Edit match{% else %}New match{% endif %} · Turbo Ticketing Tornado{% endblock %}
+{% block content %}
+<a href="{% url channel_ns|add:':match_manage' %}" class="small">&larr; back to matches</a>
+<h1 class="h3 mb-3">{% if match %}Edit match{% else %}New match{% endif %}</h1>
+{% if has_tickets %}
+  <div class="alert alert-warning" role="alert">Tickets are sold or held for this match. Teams, stadium, competition and kickoff are fixed.</div>
+{% endif %}
+<form method="post" class="card card-body" style="max-width: 40rem">
+  {% csrf_token %}
+  {% for field in form %}
+    <div class="mb-3">
+      <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {{ field }}
+      {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+      {% for e in field.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+    </div>
+  {% endfor %}
+  <div><button type="submit" class="btn btn-primary">Save</button></div>
+</form>
+{% endblock %}

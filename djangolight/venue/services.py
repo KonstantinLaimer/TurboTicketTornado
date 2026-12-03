@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from django.db import transaction
@@ -18,6 +18,14 @@ ALLOWED_TRANSITIONS = {
 
 
 # adapter for the Venue interface, backed by the venue app's models
+class MatchEditError(Exception):
+    """A match rule that blocks creating or editing a match (AGENTS.md, Stammdaten)."""
+
+
+# a team cannot play twice within this window (kickoff +/-)
+TEAM_BREAK = timedelta(hours=2)
+
+
 class VenueService:
     def __init__(self, statistics: Optional[MatchStatisticsSource] = None):
         # the counts of tickets sold and used come from ticketing and access; venue must not import them
@@ -39,6 +47,10 @@ class VenueService:
         return [self._match_info(m) for m in
                 Match.objects.select_related("competition", "home_team", "away_team")
                 .filter(status=MatchStatus.ACTIVE)]
+
+    def all_matches(self) -> list[MatchInfo]:
+        return [self._match_info(m) for m in
+                Match.objects.select_related("competition", "home_team", "away_team").order_by("-kickoff")]
 
     def planned_matches(self) -> list[MatchInfo]:
         return [self._match_info(m) for m in
@@ -165,3 +177,47 @@ class VenueService:
             Competition.objects.filter(pk=match.competition_id).update(
                 tickets_sold=F("tickets_sold") + stats.tickets_sold,
                 tickets_used=F("tickets_used") + stats.tickets_used)
+
+    # ------------------------------------------------------------ match master data (box office)
+
+    def save_match(self, match_id: Optional[int], competition_id: int, home_team_id: int, away_team_id: int,
+                   stadium_id: int, kickoff: datetime, has_tickets: bool = False) -> Match:
+        """Creates a PLANNED match or edits one. Editing is only allowed while the match is PLANNED.
+
+        has_tickets: the ticketing side reports sold or held tickets; then teams, stadium, competition and kickoff are fixed.
+        """
+        now = timezone.now()
+        if home_team_id == away_team_id:
+            raise MatchEditError("home and away team must be different")
+        if kickoff <= now:
+            raise MatchEditError("the kickoff must lie in the future")
+        with transaction.atomic():
+            if match_id is None:
+                match = Match(status=MatchStatus.PLANNED)
+            else:
+                match = Match.objects.select_for_update().get(pk=match_id)
+                if match.status != MatchStatus.PLANNED:
+                    raise MatchEditError(f"a match with status {match.status} cannot be edited")
+                changed = (match.competition_id, match.home_team_id, match.away_team_id, match.stadium_id,
+                           match.kickoff) != (competition_id, home_team_id, away_team_id, stadium_id, kickoff)
+                if changed and has_tickets:
+                    raise MatchEditError("tickets are sold or held for this match, its teams, stadium and kickoff are fixed")
+            # the same stadium cannot host two matches at the same time
+            if Match.objects.filter(stadium_id=stadium_id, kickoff=kickoff).exclude(
+                    status=MatchStatus.CANCELLED).exclude(pk=match.pk).exists():
+                raise MatchEditError("the stadium is already booked at this kickoff")
+            # a team cannot play two matches within the break window
+            teams = [home_team_id, away_team_id]
+            clash = (Match.objects.filter(kickoff__gt=kickoff - TEAM_BREAK, kickoff__lt=kickoff + TEAM_BREAK)
+                     .exclude(status=MatchStatus.CANCELLED).exclude(pk=match.pk)
+                     .filter(Q(home_team_id__in=teams) | Q(away_team_id__in=teams)).exists())
+            if clash:
+                raise MatchEditError("one of the teams plays another match within two hours of this kickoff")
+            match.competition_id = competition_id
+            match.home_team_id = home_team_id
+            match.away_team_id = away_team_id
+            match.stadium_id = stadium_id
+            match.kickoff = kickoff
+            match.save()
+            return match
+
