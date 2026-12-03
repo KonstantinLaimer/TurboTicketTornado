@@ -29,7 +29,8 @@ SECRET_KEY = _required_env("DJANGO_SECRET_KEY")
 
 DEBUG = False
 
-ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+# localhost also resolves to IPv6 (::1) in browsers; without these entries Django answers 400
+ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]", "::1"]
 CSRF_TRUSTED_ORIGINS = ["http://localhost:8000", "http://127.0.0.1:8000"]
 
 DATABASES = {
