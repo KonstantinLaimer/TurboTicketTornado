@@ -221,3 +221,6 @@ Pfade unten sind relativ zu `djangolight/`, außer bei Doku-Dateien.
 **Nicht committet.**
 
 **Nachtrag MariaDB (D8):** `just test-mariadb` läuft grün: 95 von 95 Tests, inklusive der Parallel-Tests für Seat-Reservierung und Einlass. Dafür war ein Fehler im Justfile nötig: `docker compose` liest `.env` aus dem Ordner der Compose-Datei (`containers/`). Jetzt wird `--env-file ./.env` übergeben.
+
+**Nachtrag Modelltests (A9, LB-03):** `venue/test_models.py` prüft Anlage, Sitz-Eindeutigkeit und die Beziehungen von Sector, Seat, Match und Competition.
+**Verzicht Preis je Platz (Web 8):** Der Preis gilt für den ganzen Sektor und steht in der Sektortabelle oberhalb des Plans. Eine Anzeige je Platz wäre doppelt.
