@@ -250,6 +250,7 @@ def checkout(request: HttpRequest, channel: str) -> HttpResponse:
     return render(request, "ticketing/checkout.html", {
         "holds": holds, "seconds_left": seconds_left, "total": total, "payments": payments, "channel": channel,
         "buyer_prefill": request.session.get("buyer", ""),
+        "countdown": f"{seconds_left // 60}:{seconds_left % 60:02d}",
     })
 
 

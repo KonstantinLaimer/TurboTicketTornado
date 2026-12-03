@@ -4,7 +4,7 @@
 <h1 class="h3 mb-3">Checkout</h1>
 {% if holds %}
   <div class="alert alert-warning" role="alert" aria-live="polite">
-    Your seats are held. Time left: <strong id="countdown" data-seconds="{{ seconds_left }}">{{ seconds_left|floatformat:0 }}</strong>
+    Your seats are held. Time left: <strong id="countdown" data-seconds="{{ seconds_left }}">{{ countdown }}</strong>
   </div>
   <table class="table">
     <thead><tr><th>Match / season</th><th>Seat</th><th>Price category</th><th class="text-end">Price</th><th></th></tr></thead>

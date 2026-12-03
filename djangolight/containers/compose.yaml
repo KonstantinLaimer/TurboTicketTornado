@@ -36,6 +36,7 @@ services:
       environment:
         - DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:-local-compose-only-secret-key-change-me}
         - DJANGO_DB_PASSWORD=${DJANGO_DB_PASSWORD:-root-password}
+        - ACCESS_DEVICE_TOKEN=${ACCESS_DEVICE_TOKEN:-local-compose-only-device-token}
         - DJANGO_SUPERUSER_PASSWORD=${DJANGO_SUPERUSER_PASSWORD:-admin}
         # no default: the seed creates the test accounts with this password and refuses to run without it.
         # .env is not copied into the image (.dockerignore), so it must come from the environment.
