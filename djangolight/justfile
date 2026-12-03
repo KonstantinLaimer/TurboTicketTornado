@@ -6,8 +6,8 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 # export the variables of the local .env (e.g. TEST_ACCOUNT_PASSWORD) to the recipes and to docker compose
 set dotenv-load
 
-compose := "docker compose -f ./containers/compose.yaml"
-compose_test := "docker compose -f ./containers/compose.test.yaml"
+compose := "docker compose --env-file ./.env -f ./containers/compose.yaml"
+compose_test := "docker compose --env-file ./.env -f ./containers/compose.test.yaml"
 
 # list the available recipes
 default:

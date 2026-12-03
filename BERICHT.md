@@ -219,3 +219,5 @@ Pfade unten sind relativ zu `djangolight/`, außer bei Doku-Dateien.
 - Die Diagramme `ComponentDiagram.drawio` und `ClassDiagram.drawio` (leer): nicht angepasst.
 
 **Nicht committet.**
+
+**Nachtrag MariaDB (D8):** `just test-mariadb` läuft grün: 95 von 95 Tests, inklusive der Parallel-Tests für Seat-Reservierung und Einlass. Dafür war ein Fehler im Justfile nötig: `docker compose` liest `.env` aus dem Ordner der Compose-Datei (`containers/`). Jetzt wird `--env-file ./.env` übergeben.
