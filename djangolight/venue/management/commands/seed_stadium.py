@@ -1,10 +1,12 @@
-from datetime import date, datetime
+import os
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.core.management import call_command
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.utils import timezone
 
 from core.domain import CompetitionType
 from venue.models import Competition, Match, PriceListEntry, Seat, Sector, Stadium, Team
@@ -37,6 +39,9 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
+        # checked first: a missing password must not roll back (or half-build) the whole stadium
+        if not os.environ.get("TEST_ACCOUNT_PASSWORD"):
+            raise CommandError("set TEST_ACCOUNT_PASSWORD in the .env file first (see .env.example)")
         stadium, _ = Stadium.objects.get_or_create(
             name="RB Salzburg Stadion",
             defaults={"street": "Stadionstraße 1", "postal_code": "5020", "city": "Salzburg"},
@@ -74,15 +79,18 @@ class Command(BaseCommand):
 
     def _seed_matches(self, stadium: Stadium, teams: dict[str, Team], competitions: dict[str, Competition]) -> None:
         home = teams[HOME_TEAM]
-        league = [("SK Rapid Wien", datetime(2026, 12, 5, 18, 30)), ("LASK", datetime(2027, 1, 16, 15, 0)),
-                  ("SK Sturm Graz", datetime(2027, 2, 13, 17, 0)), ("WSG Tirol", datetime(2027, 3, 20, 15, 0))]
-        cl = [("Wolfsberger AC", datetime(2027, 2, 17, 21, 0)), ("FK Austria Wien", datetime(2027, 3, 10, 21, 0))]
+        # kickoffs are relative to today, so the demo data never lies in the past
+        today = timezone.now().astimezone(VIENNA).replace(hour=0, minute=0, second=0, microsecond=0)
+        league = [("SK Rapid Wien", 7, 18, 30), ("LASK", 45, 15, 0),
+                  ("SK Sturm Graz", 75, 17, 0), ("WSG Tirol", 110, 15, 0)]
+        cl = [("Wolfsberger AC", 80, 21, 0), ("FK Austria Wien", 100, 21, 0)]
         for competition, fixtures in ((competitions["league"], league), (competitions["cl"], cl)):
-            for opponent, kickoff in fixtures:
+            for opponent, days, hour, minute in fixtures:
+                kickoff = (today + timedelta(days=days)).replace(hour=hour, minute=minute)
+                # kickoff is not part of the lookup: re-running the seed must not create duplicates
                 Match.objects.get_or_create(
                     competition=competition, home_team=home, away_team=teams[opponent],
-                    kickoff=kickoff.replace(tzinfo=VIENNA),
-                    defaults={"stadium": stadium})
+                    defaults={"stadium": stadium, "kickoff": kickoff})
 
     def _seed_prices(self) -> None:
         for name, _, _, single, season in SECTORS:

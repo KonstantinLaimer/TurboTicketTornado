@@ -1,0 +1,9 @@
+{% extends "core/base.html" %}
+{% block title %}{{ title|default:"Error" }} · Turbo Ticketing Tornado{% endblock %}
+{% block content %}
+<div class="text-center py-5">
+  <h1 class="display-6">{{ title|default:"Not available" }}</h1>
+  <p class="text-body-secondary">{{ message|default:"" }}</p>
+  <a class="btn btn-primary" href="/">Back to the start page</a>
+</div>
+{% endblock %}

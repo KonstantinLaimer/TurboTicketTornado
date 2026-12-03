@@ -14,4 +14,6 @@ urlpatterns = [
     path("purchases/<int:purchase_id>/", views.purchase_detail, name="purchase"),
     path("holds/<int:ticket_id>/cancel/", views.cancel_ticket, name="cancel"),
     path("my-tickets/", views.my_tickets, name="my_tickets"),
+    path("find/", views.find_ticket, name="find_ticket"),
+    path("statistics/", views.statistics, name="statistics"),
 ]

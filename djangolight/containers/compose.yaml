@@ -20,8 +20,9 @@ services:
       # the first start initializes the data directory, which takes a few seconds. failures within
       # start_period do not count against `retries`.
       start_period: 60s
-    ports:
-     - 3306:3306  
+    # named volume: keeps sold tickets and usages across `just compose` (down/up)
+    volumes:
+      - db-data:/var/lib/mysql
   
   # the Django app is run via gunicorn
   app:
@@ -75,3 +76,6 @@ services:
 networks:
   backend:
   frontend:
+
+volumes:
+  db-data:

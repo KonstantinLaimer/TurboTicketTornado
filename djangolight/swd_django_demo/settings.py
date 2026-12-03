@@ -42,6 +42,9 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-=gtp5z3(w^-$8g
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
+# shared secret of the turnstile devices (X-Device-Token header); empty = no device can enter (fail-closed)
+ACCESS_DEVICE_TOKEN = os.environ.get("ACCESS_DEVICE_TOKEN", "")
+
 ALLOWED_HOSTS = []
 
 

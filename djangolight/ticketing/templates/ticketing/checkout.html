@@ -3,29 +3,36 @@
 {% block content %}
 <h1 class="h3 mb-3">Checkout</h1>
 {% if holds %}
-  <div class="alert alert-warning" role="alert">
-    Your seats are held. Time left: <strong id="countdown">{{ seconds_left }}</strong> s
+  <div class="alert alert-warning" role="alert" aria-live="polite">
+    Your seats are held. Time left: <strong id="countdown" data-seconds="{{ seconds_left }}">{{ seconds_left|floatformat:0 }}</strong>
   </div>
   <table class="table">
-    <thead><tr><th>Match / season</th><th>Seat</th><th>Price category</th><th class="text-end">Price</th></tr></thead>
+    <thead><tr><th>Match / season</th><th>Seat</th><th>Price category</th><th class="text-end">Price</th><th></th></tr></thead>
     <tbody>
       {% for t in holds %}
         <tr>
           <td>{% if t.match %}{{ t.match }}{% else %}{{ t.competition }} (season){% endif %}</td>
           <td>{{ t.seat.sector.name }}-{{ t.seat.row }}-{{ t.seat.number }}</td>
-          <td>{{ t.customer_type|title }}</td>
+          <td>{{ t.get_customer_type_display }}</td>
           <td class="text-end">€ {{ t.price }}</td>
+          <td class="text-end">
+            <form method="post" action="{% url channel_ns|add:':cancel' t.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url channel_ns|add:':checkout' %}">
+              <button type="submit" class="btn btn-sm btn-outline-danger">Release seat</button>
+            </form>
+          </td>
         </tr>
       {% endfor %}
     </tbody>
-    <tfoot><tr><th colspan="3" class="text-end">Total</th><th class="text-end">€ {{ total }}</th></tr></tfoot>
+    <tfoot><tr><th colspan="3" class="text-end">Total</th><th class="text-end">€ {{ total }}</th><th></th></tr></tfoot>
   </table>
-  <form method="post" class="card card-body">
+  <form method="post" class="card card-body" id="pay-form">
     {% csrf_token %}
     {% if channel == "BOX_OFFICE" %}
       <div class="mb-3">
         <label class="form-label" for="buyer">Customer (leave empty if the holds are anonymous)</label>
-        <input class="form-control" id="buyer" name="buyer" type="text" maxlength="150" placeholder="username">
+        <input class="form-control" id="buyer" name="buyer" type="text" maxlength="150" placeholder="username" value="{{ buyer_prefill }}">
       </div>
     {% endif %}
     <div class="mb-3">
@@ -34,17 +41,30 @@
         {% for p in payments %}<option value="{{ p }}">{{ p|title }}</option>{% endfor %}
       </select>
     </div>
-    <button type="submit" class="btn btn-success">Pay and get tickets</button>
+    <button type="submit" class="btn btn-success" id="pay-button">Pay and get tickets</button>
   </form>
+  <p class="mt-3"><a href="{% url channel_ns|add:':match_list' %}">Select more seats</a></p>
   <script>
     (function () {
-      var left = {{ seconds_left }};
       var el = document.getElementById("countdown");
-      var timer = setInterval(function () {
-        left -= 1;
-        el.textContent = Math.max(left, 0);
-        if (left <= 0) { clearInterval(timer); el.textContent = "expired, select the seats again"; }
-      }, 1000);
+      var left = parseInt(el.dataset.seconds, 10);
+      var button = document.getElementById("pay-button");
+      function render() {
+        if (left <= 0) {
+          el.textContent = "expired, please select the seats again";
+          button.disabled = true;
+          return false;
+        }
+        var m = Math.floor(left / 60), s = left % 60;
+        el.textContent = m + ":" + (s < 10 ? "0" : "") + s;
+        return true;
+      }
+      if (render()) {
+        var timer = setInterval(function () {
+          left -= 1;
+          if (!render()) { clearInterval(timer); }
+        }, 1000);
+      }
     })();
   </script>
 {% else %}

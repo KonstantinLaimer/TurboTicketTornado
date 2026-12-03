@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block title %}Find ticket · Turbo Ticketing Tornado{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Find a ticket</h1>
+<form method="get" class="row g-2 align-items-end mb-4">
+  <div class="col-md-6">
+    <label class="form-label" for="number">Ticket number</label>
+    <input class="form-control" id="number" name="number" value="{{ number }}" placeholder="TTT-XXXX-XXXX-XXXX" autocomplete="off" required>
+  </div>
+  <div class="col-auto"><button type="submit" class="btn btn-primary">Search</button></div>
+</form>
+{% endblock %}

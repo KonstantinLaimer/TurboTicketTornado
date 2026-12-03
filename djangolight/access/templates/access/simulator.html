@@ -4,9 +4,12 @@
 <h1 class="h3 mb-3">Turnstile simulator</h1>
 <p class="text-body-secondary">Enter or scan a ticket number. The page calls <code>POST /api/access/check</code>, like a real turnstile. No answer, an error or a timeout is shown as DENIED.</p>
 <div class="card card-body mb-3">
+  <div class="mb-2"><label class="form-label small" for="device-token">Device token</label>
+  <input id="device-token" type="password" class="form-control form-control-sm" autocomplete="off"></div>
   <form id="scan-form" class="row g-2">
     <div class="col-md-8">
-      <input id="ticket-number" class="form-control form-control-lg" name="ticket_number" placeholder="TTT-XXXX-XXXX-XXXX" autocomplete="off" autofocus>
+      <label class="visually-hidden" for="ticket-number">Ticket number</label>
+      <input id="ticket-number" required class="form-control form-control-lg" name="ticket_number" placeholder="TTT-XXXX-XXXX-XXXX" autocomplete="off" autofocus>
     </div>
     <div class="col-md-4">
       <button class="btn btn-primary btn-lg w-100" type="submit">Scan</button>
@@ -32,7 +35,7 @@
       var timeout = setTimeout(function () { controller.abort(); }, 3000);
       fetch("{% url 'access:entry_check' %}", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Device-Token": document.getElementById("device-token").value },
         body: JSON.stringify({ ticket_number: input.value }),
         signal: controller.signal
       })

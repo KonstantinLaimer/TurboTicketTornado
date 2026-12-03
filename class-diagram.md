@@ -150,3 +150,11 @@ classDiagram
     BOX_OFFICE
   }
 ```
+
+
+## Nachtrag (ADR 0001, ADR 0007, ADR 0008)
+
+- `Ticket` hat `ticketNumber` (unique, nur bei SOLD), `reservedUntil` (nur bei RESERVED) und `kind` (SINGLE_MATCH oder SEASON).
+- `Customer` hat `customerType` als Account Status (REGULAR, REDUCED_PRICE, FAN_CLUB_MEMBER); er ist nur lesbar im Admin.
+- `TicketUsage` ist eindeutig pro (ticket, match).
+- Der Satz „Customer has no type“ gilt nicht mehr: Der Account Status steht am Customer, der Preis am Ticket.

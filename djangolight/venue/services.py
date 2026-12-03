@@ -92,13 +92,30 @@ class VenueService:
 
     def lock_seats(self, seat_ids: list[int]) -> list[SeatInfo]:
         # ADR 0003: row locks in ascending primary-key order, so that concurrent requests cannot deadlock
-        seats = (Seat.objects.select_for_update().select_related("sector")
-                 .filter(pk__in=seat_ids).order_by("pk"))
-        return [self._seat_info(s) for s in seats]
+        # no select_related here: on MariaDB a join would also lock the sector rows and serialise all sales of a sector
+        locked = list(Seat.objects.select_for_update().filter(pk__in=seat_ids).order_by("pk")
+                      .values_list("pk", "sector_id", "row", "number"))
+        sectors = {s.id: s for s in Sector.objects.filter(pk__in={sector_id for _, sector_id, _, _ in locked})}
+        return [SeatInfo(id=pk, sector_id=sector_id, sector_name=sectors[sector_id].name,
+                         is_fan_sector=sectors[sector_id].is_fan_sector, row=row, number=number)
+                for pk, sector_id, row, number in locked]
 
     def capacity(self, match_id: int) -> int:
         match = Match.objects.get(pk=match_id)
         return Sector.objects.filter(stadium=match.stadium).aggregate(total=Sum("capacity"))["total"] or 0
+
+    def utilization(self, start: date, end: date, competition_type: Optional[CompetitionType] = None) -> dict:
+        """Totals over all CONDUCTED matches whose kickoff date lies in [start, end] (PDF S.4)."""
+        matches = Match.objects.filter(status=MatchStatus.CONDUCTED, kickoff__date__gte=start, kickoff__date__lte=end)
+        if competition_type is not None:
+            matches = matches.filter(competition__type=competition_type)
+        sold = used = capacity = 0
+        for match in matches:
+            sold += match.tickets_sold or 0
+            used += match.tickets_used or 0
+            capacity += self.capacity(match.id)
+        return {"matches": matches.count(), "tickets_sold": sold, "tickets_used": used,
+                "occupancy_percent": round(used * 100 / capacity, 2) if capacity else 0.0}
 
     def match_statistics(self, match_id: int) -> MatchStatistics:
         """Snapshot values for a CONDUCTED match, live values for every other status."""
@@ -121,6 +138,9 @@ class VenueService:
     def set_match_status(self, match_id: int, status: MatchStatus) -> None:
         with transaction.atomic():
             match = Match.objects.select_for_update().get(pk=match_id)
+            if status == MatchStatus.ACTIVE:
+                # lock all match rows in pk order: two activations at the same time must not both see "no other ACTIVE"
+                list(Match.objects.select_for_update().order_by("pk").values_list("pk", flat=True))
             if status not in ALLOWED_TRANSITIONS.get(match.status, set()):
                 raise MatchStatusError(f"transition {match.status} -> {status} is not allowed")
             if status == MatchStatus.ACTIVE and Match.objects.filter(status=MatchStatus.ACTIVE).exclude(

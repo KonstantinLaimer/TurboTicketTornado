@@ -14,4 +14,6 @@ class ProjectConfig(AppConfig):
 
         self.container = Container()
         self.container.config.from_dict(settings.__dict__)
+        # venue -> statistics -> ticketing -> venue is a cycle, so the statistics source is set after construction
+        self.container.venue_service().statistics = self.container.match_statistics()
         self.container.wire(modules=[])  # add the views of venue, ticketing and access here

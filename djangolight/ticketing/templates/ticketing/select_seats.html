@@ -25,7 +25,27 @@
   <noscript><div class="col-auto"><button class="btn btn-outline-secondary">Show</button></div></noscript>
 </form>
 
-<form method="post" class="card card-body">
+{% if prices %}
+<div class="table-responsive mb-3">
+  <table class="table table-sm w-auto">
+    <caption class="visually-hidden">Prices of the sectors</caption>
+    <thead><tr><th>Sector</th><th class="text-end">Regular</th><th class="text-end">Reduced (-50 %)</th></tr></thead>
+    <tbody>
+      {% for p in prices %}
+        <tr{% if p.sector.id == sector_id %} class="table-active"{% endif %}>
+          <td>{{ p.sector.name }}{% if p.sector.is_fan_sector %} (fan sector, fan club only){% endif %}</td>
+          <td class="text-end">{% if p.regular is not None %}€ {{ p.regular }}{% else %}–{% endif %}</td>
+          <td class="text-end">{% if p.reduced is not None %}€ {{ p.reduced }}{% else %}–{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="small text-body-secondary mb-0">{% if is_season %}Prices for the whole season.{% else %}Prices per match.{% endif %}
+    A dash means no price is set for this sector.</p>
+</div>
+{% endif %}
+
+<form method="post" class="card card-body" id="seat-form">
   {% csrf_token %}
   {% if channel == "BOX_OFFICE" %}
     <div class="mb-3">
@@ -33,40 +53,60 @@
       <input class="form-control" id="buyer" name="buyer" type="text" maxlength="150" placeholder="username">
     </div>
   {% endif %}
-  <div class="table-responsive">
-    <table class="table align-middle">
-      <thead><tr><th>Seat</th><th>Select</th><th>Price category</th></tr></thead>
-      <tbody>
-        {% for seat in seats %}
-          <tr>
-            <td>{{ seat.sector_name }}-{{ seat.row }}-{{ seat.number }}</td>
-            <td>
-              {% if seat.id in taken %}
-                <span class="badge text-bg-secondary">taken</span>
-              {% else %}
-                <input class="form-check-input" type="checkbox" name="seat" value="{{ seat.id }}" id="seat{{ seat.id }}">
-              {% endif %}
-            </td>
-            <td>
-              {% if seat.is_fan_sector %}
-                <span class="small">Fan club member (fan sector)</span>
-              {% else %}
-                <select class="form-select form-select-sm" name="category_{{ seat.id }}" style="max-width: 14rem">
-                  {% for value, label in categories %}
-                    {% if value != "FAN_CLUB_MEMBER" %}<option value="{{ value }}">{{ label }}</option>{% endif %}
-                  {% endfor %}
-                </select>
-              {% endif %}
-            </td>
-          </tr>
-        {% empty %}
-          <tr><td colspan="3" class="text-body-secondary">No seats in this row.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
+
+  <div class="d-flex flex-wrap gap-3 small mb-2" aria-label="Legend">
+    <span><span class="badge text-bg-success">&nbsp;</span> free</span>
+    <span><span class="badge text-bg-primary">&nbsp;</span> selected</span>
+    <span><span class="badge text-bg-secondary">&nbsp;</span> taken</span>
+    {% if current_sector and current_sector.is_fan_sector %}<span class="text-body-secondary">Fan sector: fan club members only.</span>{% endif %}
   </div>
-  <div>
-    <button type="submit" class="btn btn-primary">Hold selected seats</button>
+
+  <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Seats of row {{ row }}">
+    {% for seat in seats %}
+      {% if seat.id in taken %}
+        <button type="button" class="btn btn-sm btn-secondary" disabled aria-label="Seat {{ seat.sector_name }}-{{ seat.row }}-{{ seat.number }}, taken">{{ seat.number }}</button>
+      {% else %}
+        <input type="checkbox" class="btn-check seat-check" name="seat" value="{{ seat.id }}" id="seat{{ seat.id }}" autocomplete="off">
+        <label class="btn btn-sm btn-outline-success" for="seat{{ seat.id }}" aria-label="Seat {{ seat.sector_name }}-{{ seat.row }}-{{ seat.number }}, free">{{ seat.number }}</label>
+      {% endif %}
+    {% empty %}
+      <p class="text-body-secondary mb-0">No seats in this row.</p>
+    {% endfor %}
+  </div>
+
+  {% if not current_sector or not current_sector.is_fan_sector %}
+  <div class="row g-2 align-items-end mb-3">
+    <div class="col-auto">
+      <label class="form-label small" for="category">Price category (for all selected seats)</label>
+      <select class="form-select" id="category" name="category">
+        {% for value, label in categories %}
+          {% if value != "FAN_CLUB_MEMBER" %}<option value="{{ value }}">{{ label }}</option>{% endif %}
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="d-flex align-items-center gap-3">
+    <button type="submit" class="btn btn-primary" id="hold-button" disabled>Hold selected seats</button>
+    <span id="seat-count" class="small text-body-secondary" aria-live="polite">0 of 4 selected</span>
   </div>
 </form>
+
+<script>
+  (function () {
+    var max = 4;
+    var boxes = Array.prototype.slice.call(document.querySelectorAll(".seat-check"));
+    var count = document.getElementById("seat-count");
+    var button = document.getElementById("hold-button");
+    function update() {
+      var n = boxes.filter(function (b) { return b.checked; }).length;
+      boxes.forEach(function (b) { b.disabled = !b.checked && n >= max; });
+      count.textContent = n + " of " + max + " selected";
+      button.disabled = n < 1 || n > max;
+    }
+    boxes.forEach(function (b) { b.addEventListener("change", update); });
+    update();
+  })();
+</script>
 {% endblock %}

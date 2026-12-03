@@ -31,15 +31,24 @@
 
         <div class="collapse navbar-collapse" id="mainNav">
           <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-            {% if user.is_authenticated %}
-              <li class="nav-item"><a class="nav-link" href="{% url 'web:match_list' %}"><i class="bi bi-ticket"></i> Matches</a></li>
-              <li class="nav-item"><a class="nav-link" href="{% url 'web:competition_list' %}"><i class="bi bi-calendar-check"></i> Season tickets</a></li>
-              <li class="nav-item"><a class="nav-link" href="{% url 'web:my_tickets' %}"><i class="bi bi-ticket-perforated"></i> My tickets</a></li>
+            {% if in_channel %}
+              <li class="nav-item"><span class="nav-link disabled small"><i class="bi bi-diagram-3"></i> Channel: {{ channel_label }}</span></li>
             {% endif %}
-            {% if user.is_staff %}
+            <li class="nav-item"><a class="nav-link{% if url_name == 'match_list' %} active{% endif %}" {% if url_name == 'match_list' %}aria-current="page"{% endif %} href="{% url channel_ns|add:':match_list' %}"><i class="bi bi-ticket"></i> Matches</a></li>
+            <li class="nav-item"><a class="nav-link{% if url_name == 'competition_list' %} active{% endif %}" {% if url_name == 'competition_list' %}aria-current="page"{% endif %} href="{% url channel_ns|add:':competition_list' %}"><i class="bi bi-calendar-check"></i> Season tickets</a></li>
+            {% if user.is_authenticated %}
+              <li class="nav-item"><a class="nav-link{% if url_name == 'my_tickets' %} active{% endif %}" {% if url_name == 'my_tickets' %}aria-current="page"{% endif %} href="{% url channel_ns|add:':my_tickets' %}"><i class="bi bi-ticket-perforated"></i> My tickets</a></li>
+            {% endif %}
+            {% if user.is_staff and channel_ns == 'box_office' %}
+              <li class="nav-item"><a class="nav-link" href="{% url 'box_office:find_ticket' %}"><i class="bi bi-search"></i> Find ticket</a></li>
+              <li class="nav-item"><a class="nav-link" href="{% url 'box_office:statistics' %}"><i class="bi bi-bar-chart"></i> Statistics</a></li>
+            {% endif %}
+            {% if user.is_staff and channel_ns != 'box_office' %}
               <li class="nav-item"><a class="nav-link" href="{% url 'box_office:match_list' %}"><i class="bi bi-cash-coin"></i> Box office</a></li>
             {% endif %}
-            <li class="nav-item"><a class="nav-link" href="{% url 'access:simulator' %}"><i class="bi bi-door-open"></i> Turnstile</a></li>
+            {% if user.is_staff %}
+            <li class="nav-item"><a class="nav-link{% if request.resolver_match.namespace == 'access' %} active{% endif %}" href="{% url 'access:simulator' %}"><i class="bi bi-door-open"></i> Turnstile</a></li>
+            {% endif %}
           </ul>
 
           <ul class="navbar-nav">
@@ -80,7 +89,7 @@
               </li>
             {% else %}
               <li class="nav-item">
-                <a class="btn btn-outline-primary btn-sm me-2" href="{% url 'customers:login' %}?next={{ request.path }}">
+                <a class="btn btn-outline-primary btn-sm me-2" href="{% url 'customers:login' %}?next={{ request.get_full_path|urlencode }}">
                   <i class="bi bi-box-arrow-in-right"></i> Log in
                 </a>
                 <a class="btn btn-primary btn-sm" href="{% url 'customers:signup' %}">Register</a>

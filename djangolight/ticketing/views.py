@@ -1,4 +1,5 @@
-from decimal import Decimal
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 from functools import wraps
 from typing import Optional
 
@@ -6,16 +7,17 @@ from django.apps import apps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 import segno
 
-from core.domain import (CustomerInfo, CustomerType, PaymentMethod, SalesChannel, SeatInfo, TicketingError,
-                         TicketStatus)
+from core.domain import (CompetitionType, CustomerInfo, CustomerType, PaymentMethod, SalesChannel, SeatInfo,
+                         TicketingError, TicketStatus)
 from ticketing.models import Purchase, Ticket
 
 
@@ -84,26 +86,67 @@ def _grid(venue, sector_id: Optional[int], row: Optional[int]) -> tuple[list, li
     return sectors, rows, seats
 
 
+def _int_param(value: Optional[str]) -> Optional[int]:
+    """Parses a query or form value; malformed input becomes None instead of a server error (HTTP 500)."""
+    try:
+        return int(value) if value not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _seat_request(request: HttpRequest) -> tuple[list[int], dict[int, CustomerType]]:
-    seat_ids = [int(x) for x in request.POST.getlist("seat")]
+    seat_ids = [s for s in (_int_param(x) for x in request.POST.getlist("seat")) if s is not None]
     categories = {}
     for seat_id in seat_ids:
-        category = request.POST.get(f"category_{seat_id}", CustomerType.REGULAR)
-        categories[seat_id] = CustomerType(category)
+        try:
+            categories[seat_id] = CustomerType(request.POST.get(f"category_{seat_id}", CustomerType.REGULAR))
+        except ValueError:
+            raise TicketingError("unknown price category")
     return seat_ids, categories
 
 
-def _buyer_from_form(request: HttpRequest, channel: str) -> tuple[Optional[CustomerInfo], Optional[str]]:
-    """Box office only: staff may sell for a registered customer; the username is looked up, never trusted as a flag."""
+def _safe_next(request: HttpRequest, fallback: str) -> str:
+    """Redirect target taken from a form field, accepted only if it points to this host."""
+    target = request.POST.get("next", "")
+    if target and url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}):
+        return target
+    return fallback
+
+
+def _buyer_from_form(request: HttpRequest, channel: str, *, from_session: bool = False
+                     ) -> tuple[Optional[CustomerInfo], Optional[str]]:
+    """Box office only: staff may sell for a registered customer; the username is looked up, never trusted as a flag.
+
+    At checkout the buyer chosen during seat selection (kept in the session) is used when the form field is empty.
+    """
     if channel != SalesChannel.BOX_OFFICE:
         return None, None
     username = request.POST.get("buyer", "").strip()
+    if not username and from_session:
+        username = request.session.get("buyer", "")
     if not username:
         return None, None
     buyer = _container().customer_service().find_customer(username)
     if buyer is None:
         return None, f"no customer named {username!r}"
     return buyer, None
+
+
+def _price_table(venue, target, is_match: bool, sectors) -> list[dict]:
+    """Base price per category for every sector, as the customer will be charged (REDUCED_PRICE = 50 %)."""
+    today = timezone.localdate()
+    competition_type = target.competition_type if is_match else target.type
+    rows = []
+    for sector in sectors:
+        quote = venue.price_for(sector.id, competition_type, today)
+        price = None
+        if quote is not None:
+            price = quote.single_match_price if is_match else quote.season_ticket_price
+        rows.append({
+            "sector": sector, "regular": price,
+            "reduced": (price * Decimal("0.5")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if price is not None else None,
+        })
+    return rows
 
 
 def _select(request: HttpRequest, channel: str, *, match_id: Optional[int] = None,
@@ -114,23 +157,23 @@ def _select(request: HttpRequest, channel: str, *, match_id: Optional[int] = Non
     if match_id is not None:
         target = venue.get_match(match_id)
         if target is None:
-            raise PermissionDenied
+            raise Http404("match not found")
         taken_for = ticketing.seats_taken_for_match
         competition_name = str(target)
     else:
         target = venue.get_competition(competition_id)
         if target is None:
-            raise PermissionDenied
+            raise Http404("competition not found")
         taken_for = ticketing.seats_taken_for_competition
         competition_name = str(target)
 
     if request.method == "POST":
-        seat_ids, categories = _seat_request(request)
         buyer, buyer_error = _buyer_from_form(request, channel)
         if buyer_error:
             messages.error(request, buyer_error)
             return redirect(request.get_full_path())
         try:
+            seat_ids, categories = _seat_request(request)
             if match_id is not None:
                 tickets = ticketing.hold_single_match(actor, channel, match_id, seat_ids, categories, buyer=buyer)
             else:
@@ -138,18 +181,20 @@ def _select(request: HttpRequest, channel: str, *, match_id: Optional[int] = Non
         except TicketingError as e:
             messages.error(request, str(e))
             return redirect(request.get_full_path())
-        request.session["holds"] = [t.pk for t in tickets]
+        request.session["buyer"] = buyer.username if buyer else ""
+        # add to the holds already in the session instead of replacing them, so no hold is lost from view
+        request.session["holds"] = list(request.session.get("holds", [])) + [t.pk for t in tickets]
         return redirect(f"{_ns(request)}:checkout")
 
-    sector_id = request.GET.get("sector")
-    row = request.GET.get("row")
-    sectors, rows, seats = _grid(venue, int(sector_id) if sector_id else None, int(row) if row else None)
+    sector_id = _int_param(request.GET.get("sector"))
+    row = _int_param(request.GET.get("row"))
+    sectors, rows, seats = _grid(venue, sector_id, row)
     taken = taken_for(target.id, [s.id for s in seats])
     return render(request, "ticketing/select_seats.html", {
         "target_name": competition_name, "channel": channel, "sectors": sectors, "rows": rows,
         "seats": seats, "taken": taken, "categories": CustomerType.choices,
-        "sector_id": int(sector_id) if sector_id else (sectors[0].id if sectors else None),
-        "row": int(row) if row else (rows[0] if rows else None),
+        "sector_id": sector_id if sector_id is not None else (sectors[0].id if sectors else None),
+        "row": row if row is not None else (rows[0] if rows else None),
         "is_season": match_id is None,
         "back": f"{_ns(request)}:{'match_list' if match_id is not None else 'competition_list'}",
     })
@@ -172,13 +217,20 @@ def checkout(request: HttpRequest, channel: str) -> HttpResponse:
     container = _container()
     ticketing = container.ticketing_service()
     actor = _actor(request)
-    hold_ids = request.session.get("holds", [])
-    holds = list(Ticket.objects.filter(pk__in=hold_ids, status=TicketStatus.RESERVED)
-                 .select_related("seat__sector", "match", "competition").order_by("seat_id"))
+    # holds from this session plus the customer's own holds, so nothing blocks seats without being visible;
+    # only holds that have not expired count (active() in the model)
+    hold_ids = [h for h in request.session.get("holds", []) if isinstance(h, int)]
+    holds_by_id = {t.pk: t for t in Ticket.objects.active().filter(pk__in=hold_ids, status=TicketStatus.RESERVED)
+                   .select_related("seat__sector", "match", "competition")}
+    if actor is not None:
+        for t in ticketing.holds_of(request.user.pk):
+            holds_by_id.setdefault(t.pk, t)
+    holds = sorted(holds_by_id.values(), key=lambda t: (t.reserved_until, t.seat_id))
+    request.session["holds"] = [t.pk for t in holds]
 
     if request.method == "POST":
         payment = request.POST.get("payment", PaymentMethod.CARD)
-        buyer, buyer_error = _buyer_from_form(request, channel)
+        buyer, buyer_error = _buyer_from_form(request, channel, from_session=True)
         if buyer_error:
             messages.error(request, buyer_error)
             return redirect(f"{_ns(request)}:checkout")
@@ -197,6 +249,7 @@ def checkout(request: HttpRequest, channel: str) -> HttpResponse:
     payments = [PaymentMethod.CASH, PaymentMethod.CARD] if channel == SalesChannel.BOX_OFFICE else [PaymentMethod.CARD]
     return render(request, "ticketing/checkout.html", {
         "holds": holds, "seconds_left": seconds_left, "total": total, "payments": payments, "channel": channel,
+        "buyer_prefill": request.session.get("buyer", ""),
     })
 
 
@@ -225,10 +278,60 @@ def cancel_ticket(request: HttpRequest, channel: str, ticket_id: int) -> HttpRes
         messages.success(request, "Ticket cancelled.")
     except TicketingError as e:
         messages.error(request, str(e))
-    return redirect(f"{_ns(request)}:my_tickets" if not actor.is_staff else f"{_ns(request)}:match_list")
+    return redirect(_safe_next(request, f"{_ns(request)}:my_tickets"))
 
 
 @sales_view
 def my_tickets(request: HttpRequest, channel: str) -> HttpResponse:
-    tickets = _container().ticketing_service().tickets_of(request.user.pk)
-    return render(request, "ticketing/my_tickets.html", {"tickets": tickets, "channel": channel})
+    ticketing = _container().ticketing_service()
+    tickets = ticketing.tickets_of(request.user.pk)
+    holds = ticketing.holds_of(request.user.pk)
+    return render(request, "ticketing/my_tickets.html", {"tickets": tickets, "holds": holds, "channel": channel})
+
+
+# ------------------------------------------------------------------ box office tools (staff only)
+
+def _staff_only(request: HttpRequest) -> None:
+    if not request.user.is_staff:
+        raise PermissionDenied
+
+
+@sales_view
+def find_ticket(request: HttpRequest, channel: str) -> HttpResponse:
+    """Box office search by Ticket Number; a hit opens the purchase, where staff can cancel the ticket."""
+    _staff_only(request)
+    number = request.GET.get("number", "").strip()
+    if number:
+        ticket = _container().ticketing_service().find_ticket_by_number(number)
+        if ticket is None:
+            messages.error(request, "No ticket with this number.")
+        elif ticket.purchase_id is not None:
+            return redirect(f"{_ns(request)}:purchase", purchase_id=ticket.purchase_id)
+        else:
+            messages.info(request, "This ticket is a seat hold without a purchase.")
+    return render(request, "ticketing/find_ticket.html", {"number": number, "channel": channel})
+
+
+@sales_view
+def statistics(request: HttpRequest, channel: str) -> HttpResponse:
+    """Utilization over a selectable period (PDF S.4): single match, season, or a competition type."""
+    _staff_only(request)
+    today = timezone.localdate()
+    start, end = date(today.year, 1, 1), today
+    try:
+        if request.GET.get("start"):
+            start = date.fromisoformat(request.GET["start"])
+        if request.GET.get("end"):
+            end = date.fromisoformat(request.GET["end"])
+    except ValueError:
+        messages.error(request, "Please enter the dates as YYYY-MM-DD.")
+        start, end = date(today.year, 1, 1), today
+    competition_type = request.GET.get("type") or None
+    if competition_type not in CompetitionType.values:
+        competition_type = None
+    result = _container().venue_service().utilization(
+        start, end, CompetitionType(competition_type) if competition_type else None)
+    return render(request, "ticketing/statistics.html", {
+        "start": start, "end": end, "type": competition_type, "types": CompetitionType.choices,
+        "result": result, "channel": channel,
+    })

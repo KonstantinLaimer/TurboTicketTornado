@@ -6,9 +6,9 @@ from django.urls import reverse
 
 
 class TestSiteRoot(TestCase):
-    def test_root_redirects_to_admin_until_sales_pages_exist(self):
+    def test_root_redirects_to_the_match_list_of_the_web_channel(self):
         response = self.client.get("/")
-        self.assertRedirects(response, reverse("admin:index"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("web:match_list"), fetch_redirect_response=False)
 
 
 class TestHealthCheck(TestCase):

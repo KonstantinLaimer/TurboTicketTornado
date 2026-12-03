@@ -1,6 +1,6 @@
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from core.domain import PaymentMethod, TicketStatus
@@ -127,6 +127,7 @@ class WebSalesFlowTests(TestCase):
                          {"seat": [str(seats[0])], "buyer": "alice"})
         self.assertEqual(Ticket.objects.get().customer, self.data.customers["alice"])
 
+    @override_settings(ACCESS_DEVICE_TOKEN="test-device")
     def test_the_turnstile_simulator_and_its_endpoint_grant_a_sold_ticket(self):
         seats = seat_ids(self.data.sectors["A"])[:1]
         self.hold("alice", "/shop/", [str(s) for s in seats])
@@ -135,14 +136,26 @@ class WebSalesFlowTests(TestCase):
         self.data.match.status = "ACTIVE"
         self.data.match.save(update_fields=["status"])
 
-        self.assertEqual(self.client.get("/access/").status_code, 200)
-        response = self.client.post("/api/access/check", {"ticket_number": number}, content_type="application/json")
+        # the simulator is for staff only: a logged-in customer gets 403
+        self.assertEqual(self.client.get("/access/").status_code, 403)
+        response = self.client.post("/api/access/check", {"ticket_number": number}, content_type="application/json",
+                                    HTTP_X_DEVICE_TOKEN="test-device")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["result"], "GRANTED")
 
+    @override_settings(ACCESS_DEVICE_TOKEN="test-device")
     def test_the_entry_endpoint_denies_an_invalid_request(self):
-        response = self.client.post("/api/access/check", {}, content_type="application/json")
+        response = self.client.post("/api/access/check", {}, content_type="application/json",
+                                    HTTP_X_DEVICE_TOKEN="test-device")
 
         self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["result"], "DENIED")
+
+    @override_settings(ACCESS_DEVICE_TOKEN="test-device")
+    def test_the_entry_endpoint_refuses_devices_without_the_token(self):
+        response = self.client.post("/api/access/check", {"ticket_number": "TTT-AAAA-AAAA-AAAA"},
+                                    content_type="application/json")
+
+        self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json()["result"], "DENIED")

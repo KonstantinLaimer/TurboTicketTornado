@@ -35,6 +35,8 @@ class AccessService:
         if decision.result == EntryResult.DENIED:
             # ADR 0008: denied scans are logged only, they are not stored
             logger.info("entry denied for %r: %s", ticket_number, decision.reason)
+        else:
+            logger.info("entry granted for %r", ticket_number)
         return decision
 
     def _decide(self, ticket_number: str) -> EntryDecision:

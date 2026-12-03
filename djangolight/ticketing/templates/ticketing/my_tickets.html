@@ -2,8 +2,40 @@
 {% block title %}My tickets · Turbo Ticketing Tornado{% endblock %}
 {% block content %}
 <h1 class="h3 mb-3">My tickets</h1>
+
+<h2 class="h5 mt-4">Reserved seats</h2>
+{% if holds %}
+  <div class="table-responsive">
+  <table class="table align-middle">
+    <thead><tr><th>Event</th><th>Seat</th><th>Price</th><th>Reserved until</th><th></th></tr></thead>
+    <tbody>
+      {% for t in holds %}
+        <tr>
+          <td>{% if t.match %}{{ t.match }}{% else %}{{ t.competition }} (season){% endif %}</td>
+          <td>{{ t.seat.sector.name }}-{{ t.seat.row }}-{{ t.seat.number }}</td>
+          <td>€ {{ t.price }}</td>
+          <td>{{ t.reserved_until|date:"d.m.Y H:i" }}</td>
+          <td class="text-end">
+            <form method="post" action="{% url channel_ns|add:':cancel' t.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url channel_ns|add:':my_tickets' %}">
+              <button type="submit" class="btn btn-sm btn-outline-danger">Release seat</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p><a href="{% url channel_ns|add:':checkout' %}">Go to checkout</a></p>
+{% else %}
+  <p class="text-body-secondary">No seats are currently reserved.</p>
+{% endif %}
+
+<h2 class="h5 mt-4">Purchased tickets</h2>
 {% if tickets %}
-  <table class="table">
+  <div class="table-responsive">
+  <table class="table align-middle">
     <thead><tr><th>Event</th><th>Seat</th><th>Number</th><th>Price</th><th></th></tr></thead>
     <tbody>
       {% for t in tickets %}
@@ -17,6 +49,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 {% else %}
   <p class="text-body-secondary">You have no tickets yet.</p>
 {% endif %}

@@ -76,3 +76,7 @@
    * `TicketStatus` kennt `RESERVED`, `SOLD`, `CANCELLED`. Ein abgelaufener Seat-Hold (`reservedUntil < now()`) muss bei Verfügbarkeitsabfragen wie ein freier Platz behandelt bzw. auf `CANCELLED` gesetzt werden.
 4. **Dauerkarten-Gültigkeit bei `TicketUsage`:**
    * Da eine `SeasonTicket` für mehrere Spiele einer `Competition` gilt, muss `TicketUsage` neben `Ticket` auch die Referenz auf das jeweilige `Match` speichern, damit eine Dauerkarte genau **einmal pro Spiel** genutzt werden kann (und nicht nach dem ersten Spiel der Saison komplett verbraucht ist).
+
+## Status Abschnitt 4 (gelöst)
+
+Die offenen Fragen aus Abschnitt 4 sind in den ADRs 0001 bis 0008 entschieden. Maßgeblich sind die ADRs.

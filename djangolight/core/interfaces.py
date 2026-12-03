@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Optional, Protocol, runtime_checkable
 
-from core.domain import (CompetitionInfo, CompetitionType, CustomerInfo, MatchInfo, MatchStatus, PriceQuote, SectorInfo, SeatInfo, TicketInfo)
+from core.domain import (CompetitionInfo, CompetitionType, CustomerInfo, MatchInfo, MatchStatistics, MatchStatus, PriceQuote, SectorInfo, SeatInfo, TicketInfo)
 
 """
 The interfaces at the seams between the apps. They are Protocols (PEP 544): an adapter satisfies

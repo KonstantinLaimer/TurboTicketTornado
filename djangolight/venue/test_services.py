@@ -1,4 +1,6 @@
+import os
 from datetime import timedelta
+from unittest import mock
 from decimal import Decimal
 from io import StringIO
 
@@ -19,6 +21,7 @@ class FixedStatistics:
 
 
 class StadiumSeedTests(TestCase):
+    @mock.patch.dict(os.environ, {"TEST_ACCOUNT_PASSWORD": "test-only-password"})
     def test_seed_creates_the_full_stadium_and_is_safe_to_run_twice(self):
         call_command("seed_stadium", stdout=StringIO())
         call_command("seed_stadium", stdout=StringIO())
@@ -86,3 +89,11 @@ class MatchStatusTests(TestCase):
         self.assertEqual(quote.single_match_price, Decimal("50.00"))
         self.assertEqual(quote.season_ticket_price, Decimal("500.00"))
         self.assertIsNone(self.venue.price_for(sector.pk, CompetitionType.CUP, NOW.date()))
+
+
+class ContainerWiringTests(TestCase):
+    def test_the_real_container_gives_venue_its_statistics_source(self):
+        # regression: without this, ACTIVE -> CONDUCTED fails with RuntimeError in the command and the admin
+        from django.apps import apps
+        container = apps.get_app_config("swd_django_demo").container
+        self.assertIsNotNone(container.venue_service().statistics)

@@ -1,3 +1,4 @@
+import logging
 import secrets
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -13,6 +14,8 @@ from core.domain import (CancellationNotAllowed, ChannelNotAllowed, CompetitionI
                          TicketInfo, TicketKind, TicketLimitExceeded, TicketStatus)
 from core.interfaces import Customers, Venue
 from ticketing.models import Purchase, Ticket
+
+logger = logging.getLogger("ticketing")
 
 HOLD_MINUTES = 10  # AGENTS.md, Seat Hold
 TICKET_LIMIT = 4  # AGENTS.md, Ticket Limit (also the maximum seats per request)
@@ -113,7 +116,7 @@ class TicketingService:
     def _ensure_match_on_sale(self, match: Optional[MatchInfo]) -> MatchInfo:
         if match is None:
             raise InvalidSelection("unknown match")
-        if match.status != MatchStatus.PLANNED:
+        if match.status != MatchStatus.PLANNED or match.kickoff <= timezone.now():
             raise MatchNotOnSale(match.status)
         return match
 
@@ -221,6 +224,8 @@ class TicketingService:
         buyer = self._buyer_for(channel, actor, buyer)
         if not ticket_ids:
             raise InvalidSelection("no tickets to check out")
+        if actor is None and len(ticket_ids) > 4:
+            raise InvalidSelection("at most 4 tickets per anonymous purchase")
         now = self.clock()
         with transaction.atomic():
             customer = self.customers.lock_customer(buyer.id) if buyer else None
@@ -248,6 +253,7 @@ class TicketingService:
                 ticket.reserved_until = None
                 ticket.ticket_number = _new_ticket_number()
                 ticket.save(update_fields=["status", "purchase", "reserved_until", "ticket_number"])
+        logger.info("purchase %s: %d ticket(s) sold via %s", purchase.pk, len(tickets), channel)
         return purchase
 
     def _ensure_still_on_sale(self, ticket: Ticket, now: datetime) -> None:
@@ -277,6 +283,7 @@ class TicketingService:
                     raise CancellationNotAllowed("customers can only cancel seat holds, sold tickets need the box office")
             ticket.status = TicketStatus.CANCELLED
             ticket.save(update_fields=["status"])
+        logger.info("ticket %s cancelled by %s", ticket.pk, "box office" if actor.is_staff else "customer")
         return ticket
 
     def _ensure_not_active(self, ticket: Ticket) -> None:
@@ -316,6 +323,16 @@ class TicketingService:
             return None
         return TicketInfo(id=ticket.id, ticket_number=ticket.ticket_number, kind=ticket.kind, status=ticket.status,
                           match_id=ticket.match_id, competition_id=ticket.competition_id)
+
+    def holds_of(self, customer_id: int) -> list[Ticket]:
+        """The customer's own seat holds that have not expired yet (active() defines what 'active' means)."""
+        return list(Ticket.objects.active().filter(customer_id=customer_id, status=TicketStatus.RESERVED)
+                    .select_related("seat__sector", "match", "competition").order_by("reserved_until"))
+
+    def find_ticket_by_number(self, ticket_number: str) -> Optional[Ticket]:
+        """Box office lookup of a sold or held ticket by its Ticket Number (exact match, normalised to upper case)."""
+        return (Ticket.objects.filter(ticket_number=ticket_number.strip().upper())
+                .select_related("purchase", "seat__sector", "match", "competition").first())
 
     def tickets_of(self, customer_id: int) -> list[Ticket]:
         return list(Ticket.objects.filter(customer_id=customer_id, status=TicketStatus.SOLD)
