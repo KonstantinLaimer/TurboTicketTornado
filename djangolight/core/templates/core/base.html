@@ -45,6 +45,7 @@
               <li class="nav-item"><a class="nav-link" href="{% url 'box_office:statistics' %}"><i class="bi bi-bar-chart"></i> Statistics</a></li>
             {% endif %}
             {% if user.is_staff and channel_ns != 'box_office' %}
+              <li class="nav-item"><a class="nav-link" href="{% url 'box_office:match_manage' %}"><i class="bi bi-calendar-event"></i> Manage matches</a></li>
               <li class="nav-item"><a class="nav-link" href="{% url 'box_office:match_list' %}"><i class="bi bi-cash-coin"></i> Box office</a></li>
             {% endif %}
             {% if user.is_staff %}
