@@ -1,0 +1,444 @@
+==============================================================================
+                    TURBO TICKETING TORNADO - LIVE DEMO
+                    Presentation script, about 13-15 minutes
+==============================================================================
+
+  Story of the demo:
+
+    1. Registration ............................................. ~1 min
+    2. UC-01  Single-match ticket (web shop) .................... ~3 min
+    3. Box office: manage the games ............................. ~2 min
+    4. Admin: start the game (status ACTIVE) .................... ~1 min
+    5. UC-02  Turnstile / entry control ......................... ~2 min
+    6. UC-03  Season ticket ..................................... ~3 min
+    7. Conclude the game and show the statistics ................ ~2 min
+       Wrap-up .................................................. ~0.5 min
+
+  How to read this file:
+
+    DO    = what you click
+    SAY   = what you tell the audience (in your own words)
+    BEHIND THE SCENES = the short technical explanation
+
+
+==============================================================================
+  0. PREPARATION (the evening before, NOT during the talk)
+==============================================================================
+
+  Why this matters: your current local database is old. The Rapid match
+  there was on 05.12. and is already ACTIVE, and there is no "admin" user.
+  Running the seed again does NOT move old kickoff dates. So start with a
+  fresh database. The match dates are calculated from the day you seed.
+
+  [ ] 1. Stop the server if it is running.
+
+  [ ] 2. In the folder djangolight/ rename   db.sqlite3  ->  db.backup.sqlite3
+         (keeps your old data, nothing is lost).
+
+  [ ] 3. Open djangolight/.env and add one line (pick any word you like):
+
+             ACCESS_DEVICE_TOKEN=turnstile-demo
+
+         Without it the turnstile answers EVERY scan with
+         "device not authorized".
+
+  [ ] 4. In djangolight/ run:
+
+             just migrate
+             just seed
+             just adminuser      (username: admin, choose a password)
+
+  [ ] 5. Start:   just runserver   ->   http://127.0.0.1:8000
+
+  [ ] 6. Open TWO separate browser sessions, because one browser session
+         can only be logged in as one person:
+
+           Window 1 (normal window)   = CUSTOMER   (maria, later fan)
+           Window 2 (private window)  = STAFF      (admin)
+
+         Note: "admin" is staff AND superuser. It can use the box office,
+         the turnstile, the statistics AND the Django admin. The seeded
+         "clerk" account can do the box office part too, but it has no
+         rights in the Django admin, so it can't change a match status.
+
+  [ ] 7. Have the passwords ready:
+           admin              -> the one you chose in step 4
+           fan (and alice...) -> TEST_ACCOUNT_PASSWORD from .env
+
+  [ ] 8. Zoom the browser to ~125 % so the audience can read it.
+
+  [ ] 9. Do one full dry run of this script, then repeat steps 1-5 so
+         you start the talk with a clean database.
+
+
+  DATA YOU WILL SEE (after a fresh seed):
+
+    Stadium:  RB Salzburg Stadion, 32,000 seats, sectors A-H
+              (C = fan sector, only for fan club members)
+
+    Bundesliga 2026/27:        vs SK Rapid Wien  (seed day + 7, 18:30)
+                               vs LASK, vs SK Sturm Graz, vs WSG Tirol
+    Champions League 2026/27:  vs Wolfsberger AC, vs FK Austria Wien
+
+    Prices used in the demo:
+      Sector A, Bundesliga single ticket ........ EUR   95.00
+      Sector C, Bundesliga season ticket ........ EUR  600.00
+      Sectors G and H ........................... no season tickets
+
+
+==============================================================================
+  INTRO  (30 seconds)
+==============================================================================
+
+  SAY
+    "Turbo Ticketing Tornado is the ticket system for the RB Salzburg
+     stadium: 32,000 seats, single tickets, season tickets, a box office
+     and the turnstile at the entrance. We built it with Django.
+     I'll walk you through it the way a fan and a staff member would
+     use it, and briefly show what happens in the background."
+
+
+==============================================================================
+  1. REGISTRATION  (~1 min)                                   Window 1
+==============================================================================
+
+  DO
+    - Open  http://127.0.0.1:8000
+      -> you land on the login page, because buying online needs an account.
+    - Click "Register" (top right).
+    - Username: maria, an email, a password twice -> submit.
+    - You are logged in immediately and land on "Upcoming matches".
+    - Point at the top bar: "Channel: Web".
+
+  SAY
+    "Registering always creates a normal REGULAR customer. Nobody can make
+     themselves a fan club member or staff in this form. That is done
+     by an administrator."
+
+  BEHIND THE SCENES
+    - The signup form only has username and email. The account status
+      (REGULAR / REDUCED_PRICE / FAN_CLUB_MEMBER) and the staff flag are
+      set only by a management command or the seed.
+    - The sales channel (Web, App, Kiosk, Box office) is taken from the
+      URL (/shop/, /app/, /kiosk/, /box-office/), never from a form field.
+      So nobody can fake the channel.
+
+
+==============================================================================
+  2. UC-01  SINGLE-MATCH TICKET  (~3 min)                     Window 1
+==============================================================================
+
+  DO
+    - Click "FC Red Bull Salzburg - SK Rapid Wien".
+    - Show the price table (regular and reduced price per sector).
+    - Sector: A, Row: 1.
+      Green = free, grey = taken, blue = selected.
+    - Click seats 1 and 2 -> "2 of 4 selected".
+      (The page doesn't let you pick a 5th seat: max. 4.)
+    - Click "Hold selected seats".
+    - Checkout page: point at the countdown (10:00 running down) and the
+      total EUR 190.00.
+    - Point at the payment field: online it is only "Card".
+    - Click "Pay and get tickets".
+    - The purchase page shows two tickets with a QR code and a number
+      like  TTT-7C5V-G6C2-CVRQ.
+
+  !! Copy the FIRST ticket number (e.g. into Notepad). You need it in step 5.
+
+  SAY
+    "When I click Hold, the seats are reserved for me for 10 minutes.
+     Nobody else can take them while I pay. Payment is simulated and always
+     succeeds. Then I get my ticket number and the QR code."
+
+  BEHIND THE SCENES
+    - A hold is already a ticket in the database: status RESERVED, valid
+      until now + 10 minutes. There is no background job. An expired hold
+      is cleaned up when someone else selects that seat.
+    - No double booking: holding and buying run in ONE database
+      transaction that LOCKS the seat rows (SELECT ... FOR UPDATE, always
+      in the same order). If two people click the same seat at the same
+      moment, exactly one wins. We test this with parallel threads
+      against MariaDB.
+    - The price is calculated when the hold is made, from the price list
+      for sector + competition, and stored on the ticket (Decimal).
+    - The ticket number is only created at payment: 12 random characters,
+      shown as TTT-XXXX-XXXX-XXXX. The QR code contains only this number.
+
+  OPTIONAL, if time allows (+1 min)
+    - Window 2 (still logged out): log in as  alice  and try to hold a seat
+      in sector C -> error "the fan sector is only sold to customers with
+      the fan club membership". Then log out alice again.
+    - Or: in Window 2 open the same match, sector A row 1 -> seats 1 and 2
+      are now grey. Live availability.
+
+
+==============================================================================
+  3. BOX OFFICE: MANAGE THE GAMES  (~2 min)                   Window 2
+==============================================================================
+
+  DO
+    - Window 2: http://127.0.0.1:8000/accounts/login/  -> log in as  admin.
+    - Top bar: "Manage matches"  (= /box-office/matches/).
+    - Table of all matches. Point at the Rapid row: Tickets "sold / held".
+    - Click "Edit" on the Rapid match:
+      yellow box "Tickets are sold or held for this match. Teams, stadium,
+      competition and kickoff are fixed."
+    - Go back, click "New match":
+        * Home team AND away team = FC Red Bull Salzburg, Save
+          -> "home and away team must be different"
+        * Away team SK Rapid Wien, kickoff in about 4 weeks
+          (keep it at least 2 hours away from other matches), Save
+          -> "Match saved." -> the new match appears in the list.
+
+  SAY
+    "The box office staff can create and edit matches here, but only while
+     a match is PLANNED. As soon as tickets exist, the important data is
+     frozen, so nobody's ticket suddenly points to a different game.
+     Matches are never deleted, only cancelled."
+
+  BEHIND THE SCENES
+    - All rules are in ONE place, the VenueService. The page only calls
+      it. Rules: different teams, kickoff in the future, no two matches
+      in the stadium at the same time, no team twice within 2 hours.
+    - Same principle everywhere: views have no business logic. They
+      call services that are injected via a DI container.
+
+
+==============================================================================
+  4. ADMIN: START THE GAME  (~1 min)                          Window 2
+==============================================================================
+
+  DO
+    - User menu (top right, "admin") -> "Admin site", or /admin/.
+    - Venue -> Matches.
+    - Tick "FC Red Bull Salzburg - SK Rapid Wien".
+    - Action: "Set to ACTIVE (open entry at the turnstile)" -> Go.
+      -> "1 match(es) set to ACTIVE."
+    - Open the match: every field is read-only.
+    - (Optional) Tick LASK and also set it ACTIVE -> error, because only
+      one match may be ACTIVE at a time.
+
+  SAY
+    "ACTIVE means: the gates are open, this is the game being played now.
+     Status changes only happen through these actions. You can't type
+     a status into a field."
+
+  BEHIND THE SCENES
+    - Allowed transitions: PLANNED -> ACTIVE -> CONDUCTED and
+      PLANNED -> CANCELLED. Nothing else.
+    - The admin action uses exactly the same service as the command-line
+      tool set_match_status, so the rules can't be bypassed.
+    - An ACTIVE match is no longer on sale. It disappears from the
+      customer's match list.
+
+
+==============================================================================
+  5. UC-02  TURNSTILE / ENTRY CONTROL  (~2 min)               Window 2
+==============================================================================
+
+  DO
+    - Back on the site, top bar "Turnstile"  (= /access/).
+    - Field "Device token": type the token from .env (turnstile-demo).
+    - Paste maria's ticket number -> "Scan".
+        -> green:  GRANTED - entry granted
+    - Paste the SAME number again -> "Scan".
+        -> red:    DENIED - ticket already used for this match
+    - Type a made-up number, e.g. TTT-AAAA-BBBB-CCCC
+        -> red:    DENIED - ticket is unknown or not sold
+
+  SAY
+    "This page simulates the turnstile. Like a real device it only sends
+     the ticket number. The server decides if the person may enter.
+     One ticket, one entry per game. And when in doubt, the gate stays
+     closed."
+
+  BEHIND THE SCENES
+    - The page calls a REST endpoint (Django REST Framework):
+      POST /api/access/check. A real turnstile would use the same call.
+      It authenticates with the device token.
+    - The server finds the ONE active match, checks that the ticket is
+      sold and valid for this match, then stores a "TicketUsage".
+    - A UNIQUE constraint on (ticket, match) in the database makes a
+      second entry impossible, even if two turnstiles scan the same
+      ticket at the same millisecond.
+    - Fail-closed: any error, timeout or missing answer = DENIED. The
+      answer comes back well under 1 second.
+
+
+==============================================================================
+  6. UC-03  SEASON TICKET  (~3 min)                           Window 1
+==============================================================================
+
+  DO
+    - Window 1: user menu "maria" -> Log out.
+    - Log in as  fan  (fan club member).
+    - Top bar: "Season tickets".
+      Text: "valid for all home matches of one competition on one seat.
+      It needs a customer account."
+    - Click "Bundesliga 2026/27".
+    - Sector: C (fan sector). The season prices are in the table.
+    - Row 1, seats 1 and 2 -> "Hold selected seats".
+    - Checkout: 2 x EUR 600.00 = EUR 1200.00 -> "Pay and get tickets".
+    - The purchase page shows "(season ticket)" plus the QR codes.
+      Copy the first number.
+
+    - Window 2, Turnstile: scan the fan's season ticket
+        -> GRANTED, because it is valid for EVERY Bundesliga match,
+           including the Rapid match that is running right now.
+
+  SAY
+    "A season ticket is one seat for the whole competition. It needs an
+     account, and sector C only works because 'fan' is a fan club member.
+     It can only be bought until the first game of the competition kicks
+     off. And as you just saw, it opens the gate at the current
+     Bundesliga game."
+
+  BEHIND THE SCENES
+    - Availability works both ways:
+        * A season seat must have no season ticket AND no single ticket
+          for ANY match of that competition.
+        * A single ticket is blocked if a season ticket owns the seat.
+      (Show it: Window 1 -> Matches -> LASK -> sector C, row 1 -> seats
+       1 and 2 are grey.)
+    - Same protection as before: locks, a 10-minute hold, max. 4 season
+      tickets per customer and competition.
+    - Sectors G and H offer no season tickets. Trying it gives
+      "no season tickets are offered in this sector".
+
+  A FEW WORDS ON THE DATA MODEL (if someone asks)
+    - There is one Ticket table with a "kind" (SINGLE_MATCH / SEASON).
+      A single ticket points to a match, a season ticket to a competition.
+      A database check constraint enforces "exactly one of both".
+
+
+==============================================================================
+  7. CONCLUDE THE GAME + STATISTICS  (~2 min)                 Window 2
+==============================================================================
+
+  DO
+    - /admin/ -> Venue -> Matches -> tick the Rapid match.
+    - Action: "Set to CONDUCTED (write final statistics)" -> Go.
+      -> "1 match(es) set to CONDUCTED."
+    - The list now shows the frozen numbers in the columns tickets sold,
+      tickets used and occupancy.
+    - Back on the site: "Box office" -> top bar "Statistics".
+
+    !! IMPORTANT: the page starts with From = 1 Jan, To = TODAY. The Rapid
+       game is dated in the future (seed day + 7), so set
+       "To" to a date AFTER the Rapid kickoff (e.g. 4 weeks from now),
+       then click "Show". Otherwise you will see zeros.
+
+    - Result:
+        Conducted matches ......... 1
+        Tickets sold .............. 4     (2 single + 2 season tickets)
+        Tickets used (entries) .... 2     (maria + fan)
+        Occupancy ................. 0.01 %   (2 of 32,000 seats)
+    - Optional: Competition filter "League" / "Champions League".
+
+  SAY
+    "When the game is over, staff set it to CONDUCTED. At that moment the
+     numbers are saved as a snapshot and added to the competition. Before
+     that they're calculated live. Here we see sales, real entries and
+     how full the stadium was, for any period and competition type."
+
+  BEHIND THE SCENES
+    - "Tickets sold" counts only SOLD tickets valid for the game: single
+      tickets for it plus season tickets of its competition.
+    - "Tickets used" = number of TicketUsage rows (real entries).
+    - Occupancy = entries / stadium capacity.
+
+
+==============================================================================
+  WRAP-UP  (30 seconds)
+==============================================================================
+
+  SAY
+    "To sum up: we registered, bought a single ticket online, managed the
+     games at the box office, started the game, let fans through the
+     turnstile, sold a season ticket and closed the game with statistics.
+
+     Three ideas hold it together:
+       1. Every client (web, app, kiosk, box office, turnstile) uses the
+          SAME services. The business rules live there.
+       2. The database protects us: row locks against double booking and
+          a unique constraint against double entry.
+       3. Fail-closed: when anything goes wrong, nobody gets in.
+
+     Thank you, questions?"
+
+
+==============================================================================
+  LIKELY QUESTIONS - SHORT ANSWERS
+==============================================================================
+
+  Q: How do you know there are no double bookings?
+  A: Concurrency tests: many threads try to hold the same seat at the same
+     time, and exactly one succeeds. They run against MariaDB
+     (just test-mariadb), because SQLite has no row locks.
+
+  Q: What if someone holds seats and never pays?
+  A: After 10 minutes the hold is no longer counted as active, so the
+     seat is free again. There is no cron job. The expired hold is
+     cancelled the next time someone selects that seat.
+
+  Q: Can a customer pay cash?
+  A: Only at the box office (/box-office/). Online channels allow card
+     only. The server checks this, not just the page.
+
+  Q: Can you buy without an account?
+  A: Only at the box office, only single tickets and not in sector C.
+     Season tickets always need an account.
+
+  Q: Why a REST API for the turnstile, but normal pages for the shop?
+  A: The turnstile is a machine: it needs a small, fast JSON call. People
+     need pages. Both call the same service layer (ADR 0005).
+
+  Q: Refunds?
+  A: Out of scope. Staff can cancel a sold ticket (seat becomes free)
+     as long as the game is not ACTIVE, but no money is returned.
+
+
+==============================================================================
+  IF SOMETHING GOES WRONG DURING THE DEMO
+==============================================================================
+
+  Turnstile: "device not authorized"
+    -> Device token field empty/wrong, or ACCESS_DEVICE_TOKEN missing in
+       .env (restart the server after adding it).
+
+  Turnstile: "no match is active" / "several matches are active"
+    -> Check /admin/ -> Matches. Exactly ONE must be ACTIVE.
+
+  Turnstile: "ticket is not valid for this match"
+    -> You scanned a ticket for a different game or competition.
+
+  Statistics show only zeros
+    -> Set the "To" date after the kickoff of the conducted game.
+
+  Suddenly logged out / wrong user
+    -> Customer and staff were in the same browser session. Use the
+       normal window for customers and the private window for staff.
+
+  "seats [...] are not available" when holding
+    -> Someone (maybe you, in the dry run) already holds or owns them.
+       Pick other seats, or start from a fresh database (Preparation).
+
+  Rapid match not in the list
+    -> It is ACTIVE or CONDUCTED, so it is no longer on sale. That's correct.
+
+
+==============================================================================
+  DON'T SHOW THESE (known weak spots)
+==============================================================================
+
+  - Price category "Reduced (-50 %)" in the seat selection: the choice is
+    currently ignored and the ticket is always charged as Regular. The
+    50 % rule works in the service layer (tests), but not yet from that
+    dropdown. Don't demo reduced prices with "bob".
+
+  - Season ticket seat page: the heading shows a technical text like
+    "CompetitionInfo(id=1, name='Bundesliga', ...)" instead of
+    "Bundesliga 2026/27". Just scroll past it, or get it fixed before
+    the talk.
+
+==============================================================================
